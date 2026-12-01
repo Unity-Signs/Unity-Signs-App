@@ -62,7 +62,7 @@ export default function HomePage() {
   function translateTyped() {
     if (!typedText.trim()) return;
     setTranscript(typedText.trim());
-    setHistory(h => [{ text: typedText.trim(), from: "LSF", to: target, time: new Date().toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" }) }, ...h].slice(0, 20));
+    setHistory(h => [{ text: typedText.trim(), from: source, to: target, time: new Date().toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" }) }, ...h].slice(0, 20));
     setNotice("Texte ajouté à la démonstration. La génération vidéo des signes nécessite une bibliothèque de vidéos validées ou un avatar spécialisé.");
   }
   function changeTab(next: Tab) { setTab(next); setSelected(null); setNotice(""); }
