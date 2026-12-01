@@ -1,0 +1,145 @@
+"use client";
+
+import { useEffect, useMemo, useRef, useState } from "react";
+import { BookOpen, Camera, Check, ChevronDown, CircleHelp, Clock3, Globe2, Hand, History, Home, Languages, Menu, MessageCircle, Mic, Play, Search, Settings, ShieldCheck, Sparkles, Square, Upload, UserRound, Video, X } from "lucide-react";
+
+type Lang = "LSF" | "ASL" | "BSL" | "LSE" | "LSI" | "LSC";
+type Sign = { word: string; category: string; emoji: string; description: string; langs: Lang[] };
+const languages: { code: Lang; name: string; country: string }[] = [
+  { code: "LSF", name: "Française", country: "🇫🇷" }, { code: "ASL", name: "Américaine", country: "🇺🇸" },
+  { code: "BSL", name: "Britannique", country: "🇬🇧" }, { code: "LSE", name: "Espagnole", country: "🇪🇸" },
+  { code: "LSI", name: "Italienne", country: "🇮🇹" }, { code: "LSC", name: "Catalane", country: "🏴" }
+];
+const signs: Sign[] = [
+  { word: "Bonjour", category: "Salutations", emoji: "👋", description: "Une façon chaleureuse de saluer.", langs: ["LSF","ASL","BSL","LSE","LSI","LSC"] },
+  { word: "Merci", category: "Salutations", emoji: "🤲", description: "Exprimer sa gratitude.", langs: ["LSF","ASL","BSL","LSE","LSI","LSC"] },
+  { word: "Au revoir", category: "Salutations", emoji: "🖐️", description: "Prendre congé.", langs: ["LSF","ASL","BSL","LSE","LSI","LSC"] },
+  { word: "S’il vous plaît", category: "Salutations", emoji: "🙏", description: "Formule de politesse.", langs: ["LSF","ASL","BSL","LSE","LSI","LSC"] },
+  { word: "Heureux", category: "Émotions", emoji: "😊", description: "Exprimer la joie.", langs: ["LSF","ASL","BSL","LSE","LSI","LSC"] },
+  { word: "Triste", category: "Émotions", emoji: "😔", description: "Exprimer la tristesse.", langs: ["LSF","ASL","BSL","LSE","LSI","LSC"] },
+  { word: "Famille", category: "Famille", emoji: "👨‍👩‍👧", description: "Parler de ses proches.", langs: ["LSF","ASL","BSL","LSE","LSI","LSC"] },
+  { word: "Manger", category: "Alimentation", emoji: "🍽️", description: "Parler d’un repas.", langs: ["LSF","ASL","BSL","LSE","LSI","LSC"] },
+  { word: "Boire", category: "Alimentation", emoji: "🥤", description: "Demander une boisson.", langs: ["LSF","ASL","BSL","LSE","LSI","LSC"] },
+  { word: "Aider", category: "Vie quotidienne", emoji: "🤝", description: "Demander ou proposer de l’aide.", langs: ["LSF","ASL","BSL","LSE","LSI","LSC"] },
+  { word: "Comprendre", category: "Vie quotidienne", emoji: "💡", description: "Vérifier que le message est compris.", langs: ["LSF","ASL","BSL","LSE","LSI","LSC"] },
+  { word: "Hôpital", category: "Vie quotidienne", emoji: "🏥", description: "Parler d’un besoin médical.", langs: ["LSF","ASL","BSL","LSE","LSI","LSC"] }
+];
+type Tab = "Accueil" | "Dictionnaire" | "Traduction" | "Historique" | "Profil";
+
+export default function HomePage() {
+  const [tab, setTab] = useState<Tab>("Accueil");
+  const [source, setSource] = useState<Lang>("LSF");
+  const [target, setTarget] = useState<Lang>("ASL");
+  const [query, setQuery] = useState("");
+  const [category, setCategory] = useState("Tout");
+  const [selected, setSelected] = useState<Sign | null>(null);
+  const [cameraOn, setCameraOn] = useState(false);
+  const [transcript, setTranscript] = useState("");
+  const [typedText, setTypedText] = useState("");
+  const [history, setHistory] = useState<{ text: string; from: Lang; to: Lang; time: string }[]>([]);
+  const [notice, setNotice] = useState("");
+  const videoRef = useRef<HTMLVideoElement>(null);
+  const streamRef = useRef<MediaStream | null>(null);
+  const categories = ["Tout", "Salutations", "Émotions", "Famille", "Alimentation", "Vie quotidienne"];
+  const filtered = useMemo(() => signs.filter(s => (category === "Tout" || s.category === category) && s.word.toLowerCase().includes(query.toLowerCase())), [category, query]);
+
+  useEffect(() => () => { streamRef.current?.getTracks().forEach(t => t.stop()); }, []);
+  async function toggleCamera() {
+    if (cameraOn) { streamRef.current?.getTracks().forEach(t => t.stop()); streamRef.current = null; setCameraOn(false); return; }
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "user" }, audio: false });
+      streamRef.current = stream;
+      if (videoRef.current) videoRef.current.srcObject = stream;
+      setCameraOn(true); setNotice("Caméra activée. Le flux reste sur cet appareil dans cette version.");
+    } catch { setNotice("Caméra indisponible : autorisez l’accès dans votre navigateur ou utilisez un appareil compatible."); }
+  }
+  function demoRecognize() {
+    const sample = source === "LSF" ? "Bonjour, je m’appelle Alex. Enchanté de vous rencontrer." : "Hello, my name is Alex. Nice to meet you.";
+    setTranscript(sample);
+    setHistory(h => [{ text: sample, from: source, to: target, time: new Date().toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" }) }, ...h].slice(0, 20));
+    setNotice("Résultat de démonstration : aucun modèle de reconnaissance automatique n’est encore connecté.");
+  }
+  function translateTyped() {
+    if (!typedText.trim()) return;
+    setTranscript(typedText.trim());
+    setHistory(h => [{ text: typedText.trim(), from: "LSF", to: target, time: new Date().toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" }) }, ...h].slice(0, 20));
+    setNotice("Texte ajouté à la démonstration. La génération vidéo des signes nécessite une bibliothèque de vidéos validées ou un avatar spécialisé.");
+  }
+  function changeTab(next: Tab) { setTab(next); setSelected(null); setNotice(""); }
+  const langName = (code: Lang) => languages.find(l => l.code === code)?.name ?? code;
+
+  return <main className="min-h-screen">
+    <header className="sticky top-0 z-30 border-b border-[#e6ebe6] bg-[#F7F8F4]/95 backdrop-blur">
+      <div className="mx-auto flex max-w-7xl items-center justify-between px-4 py-3 sm:px-6 lg:px-8">
+        <button onClick={() => changeTab("Accueil")} className="flex items-center gap-2 text-left">
+          <span className="grid h-10 w-10 place-items-center rounded-2xl bg-[#18332D] text-[#A8CFC0]"><Hand size={22}/></span>
+          <span><span className="block text-lg font-extrabold tracking-tight">unity<span className="text-[#F28B52]">signs</span></span><span className="block text-[10px] font-semibold uppercase tracking-[.2em] text-[#71847C]">La communication sans frontières</span></span>
+        </button>
+        <nav className="hidden items-center gap-1 md:flex">
+          {(["Accueil","Dictionnaire","Traduction","Historique","Profil"] as Tab[]).map(t => <button key={t} onClick={() => changeTab(t)} className={`rounded-full px-4 py-2 text-sm font-semibold transition ${tab===t ? "bg-[#18332D] text-white" : "text-[#587068] hover:bg-[#eaf0eb]"}`}>{t}</button>)}
+        </nav>
+        <button onClick={() => changeTab("Traduction")} className="rounded-full bg-[#F28B52] px-4 py-2.5 text-sm font-bold text-white shadow-sm hover:bg-[#e77c43]">Essayer <span className="hidden sm:inline">la traduction</span></button>
+      </div>
+    </header>
+
+    <div className="mx-auto max-w-7xl px-4 pb-24 pt-7 sm:px-6 lg:px-8">
+      {notice && <div role="status" className="mb-5 flex items-start justify-between gap-3 rounded-2xl border border-[#f1d2bd] bg-[#fff4ec] px-4 py-3 text-sm text-[#85502f]"><span>{notice}</span><button aria-label="Fermer" onClick={() => setNotice("")}><X size={17}/></button></div>}
+      {tab === "Accueil" && <>
+        <section className="relative overflow-hidden rounded-[2rem] bg-[#18332D] px-6 py-10 text-white shadow-soft sm:px-10 sm:py-14">
+          <div className="absolute -right-20 -top-28 h-80 w-80 rounded-full bg-[#A8CFC0]/15 blur-2xl"/>
+          <div className="relative grid items-center gap-10 md:grid-cols-[1.15fr_.85fr]">
+            <div><span className="inline-flex items-center gap-2 rounded-full border border-white/20 bg-white/10 px-3 py-1.5 text-xs font-semibold text-[#C8E4D8]"><Sparkles size={14}/> Comprendre. Échanger. Se connecter.</span>
+              <h1 className="mt-6 max-w-xl text-4xl font-extrabold leading-[1.08] tracking-tight sm:text-6xl">Les signes nous <span className="text-[#A8CFC0]">rassemblent.</span></h1>
+              <p className="mt-5 max-w-lg text-base leading-7 text-white/75 sm:text-lg">Explorez les langues des signes, apprenez de nouveaux gestes et facilitez vos échanges au quotidien.</p>
+              <div className="mt-8 flex flex-wrap gap-3"><button onClick={() => changeTab("Traduction")} className="inline-flex items-center gap-2 rounded-full bg-[#F28B52] px-5 py-3 font-bold text-white hover:bg-[#e77c43]"><Camera size={18}/> Lancer une traduction</button><button onClick={() => changeTab("Dictionnaire")} className="inline-flex items-center gap-2 rounded-full border border-white/30 px-5 py-3 font-bold text-white hover:bg-white/10"><BookOpen size={18}/> Explorer le dictionnaire</button></div>
+            </div>
+            <div className="relative mx-auto w-full max-w-sm"><div className="rounded-[2rem] border border-white/20 bg-white/10 p-4 shadow-2xl backdrop-blur"><div className="flex items-center justify-between"><span className="text-sm font-bold">Conversation</span><span className="rounded-full bg-[#A8CFC0]/20 px-3 py-1 text-xs text-[#C8E4D8]">Aperçu</span></div><div className="mt-4 rounded-2xl bg-[#F7F8F4] p-5 text-[#18332D]"><div className="flex items-center gap-3"><div className="grid h-12 w-12 place-items-center rounded-xl bg-[#DDEBE3] text-2xl">👋</div><div><p className="font-bold">Bonjour !</p><p className="text-xs text-[#71847C]">Message détecté · LSF</p></div></div><div className="my-4 h-px bg-[#e6ebe6]"/><div className="flex items-center justify-between"><div><p className="text-xs text-[#71847C]">Traduction cible</p><p className="mt-1 font-bold">Hello!</p><p className="text-xs text-[#71847C]">ASL · aperçu texte</p></div><span className="grid h-12 w-12 place-items-center rounded-full bg-[#FCE8DC] text-2xl">🤟</span></div></div><p className="mt-4 text-center text-xs text-white/60">Illustration du parcours de traduction</p></div><div className="absolute -bottom-5 -left-5 rounded-2xl bg-[#A8CFC0] px-4 py-3 text-sm font-bold text-[#18332D] shadow-lg">6 langues à découvrir</div></div>
+          </div>
+        </section>
+        <section className="mt-10"><div className="flex items-end justify-between gap-4"><div><p className="text-xs font-bold uppercase tracking-[.2em] text-[#F28B52]">Commencer ici</p><h2 className="mt-2 text-2xl font-extrabold sm:text-3xl">Que souhaitez-vous faire ?</h2></div></div>
+          <div className="mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            <ActionCard icon={<BookOpen/>} title="Dictionnaire vidéo" desc="Recherchez un mot et découvrez les signes par langue." onClick={() => changeTab("Dictionnaire")} tag="Apprendre"/>
+            <ActionCard icon={<Camera/>} title="Traduire une conversation" desc="Ouvrez la caméra et explorez le parcours de traduction." onClick={() => changeTab("Traduction")} tag="Communiquer"/>
+            <ActionCard icon={<History/>} title="Mes traductions" desc="Retrouvez les dernières traductions de cette session." onClick={() => changeTab("Historique")} tag="Retrouver"/>
+          </div>
+        </section>
+        <section className="mt-12"><div className="flex items-center justify-between"><div><p className="text-xs font-bold uppercase tracking-[.2em] text-[#F28B52]">Bibliothèque</p><h2 className="mt-2 text-2xl font-extrabold">Les langues disponibles</h2></div><button onClick={() => changeTab("Dictionnaire")} className="text-sm font-bold text-[#52776A]">Tout voir →</button></div><div className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">{languages.map(l => <button key={l.code} onClick={() => {setSource(l.code);changeTab("Dictionnaire");}} className="rounded-2xl border border-[#e5ebe5] bg-white p-4 text-left shadow-sm transition hover:-translate-y-1 hover:shadow-soft"><span className="text-2xl">{l.country}</span><p className="mt-3 font-extrabold">{l.code}</p><p className="text-xs text-[#71847C]">{l.name}</p></button>)}</div></section>
+      </>}
+
+      {tab === "Dictionnaire" && <section><PageHeading eyebrow="Apprendre à son rythme" title="Dictionnaire des signes" description="Recherchez un mot, choisissez une langue et explorez le vocabulaire."/><div className="mt-7 grid gap-4 md:grid-cols-[1fr_auto]"><div className="relative"><Search className="absolute left-4 top-1/2 -translate-y-1/2 text-[#82938B]" size={19}/><input value={query} onChange={e=>setQuery(e.target.value)} placeholder="Rechercher un mot..." className="w-full rounded-2xl border border-[#e1e9e2] bg-white py-4 pl-12 pr-4 outline-none focus:border-[#80ad9b]"/></div><select value={source} onChange={e=>setSource(e.target.value as Lang)} className="rounded-2xl border border-[#e1e9e2] bg-white px-4 py-4 font-semibold outline-none"><option value="LSF">🇫🇷 LSF — Française</option><option value="ASL">🇺🇸 ASL — Américaine</option><option value="BSL">🇬🇧 BSL — Britannique</option><option value="LSE">🇪🇸 LSE — Espagnole</option><option value="LSI">🇮🇹 LSI — Italienne</option><option value="LSC">🏴 LSC — Catalane</option></select></div>
+        <div className="mt-5 flex gap-2 overflow-x-auto pb-2">{categories.map(c=><button key={c} onClick={()=>setCategory(c)} className={`shrink-0 rounded-full px-4 py-2 text-sm font-semibold ${category===c?"bg-[#18332D] text-white":"bg-white text-[#587068] ring-1 ring-[#e1e9e2]"}`}>{c}</button>)}</div>
+        <p className="mt-5 text-sm text-[#71847C]">{filtered.length} mots proposés · {source}</p>
+        <div className="mt-3 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">{filtered.map(s=><button key={s.word} onClick={()=>setSelected(s)} className="group rounded-3xl border border-[#e4ebe5] bg-white p-5 text-left shadow-sm transition hover:-translate-y-1 hover:shadow-soft"><div className="flex items-start justify-between"><span className="grid h-14 w-14 place-items-center rounded-2xl bg-[#eaf2ed] text-3xl">{s.emoji}</span><span className="rounded-full bg-[#F7F8F4] px-3 py-1 text-xs font-bold text-[#71847C]">{s.category}</span></div><h3 className="mt-5 text-lg font-extrabold">{s.word}</h3><p className="mt-1 text-sm text-[#71847C]">{s.description}</p><span className="mt-5 inline-flex items-center gap-2 text-sm font-bold text-[#52776A]">Voir le signe <Play size={14}/></span></button>)}</div>
+        {filtered.length===0&&<div className="rounded-3xl bg-white p-10 text-center text-[#71847C]">Aucun mot ne correspond à votre recherche.</div>}
+      </section>}
+
+      {tab === "Traduction" && <section><PageHeading eyebrow="Échange en direct" title="Traducteur" description="Configurez les langues, activez la caméra et consultez le texte de démonstration."/><div className="mt-7 grid gap-6 lg:grid-cols-[1.15fr_.85fr]">
+        <div className="rounded-3xl border border-[#e4ebe5] bg-white p-4 shadow-sm sm:p-6"><div className="flex flex-wrap items-center justify-between gap-3"><h2 className="font-extrabold">Votre caméra</h2><span className="inline-flex items-center gap-2 rounded-full bg-[#eaf2ed] px-3 py-1.5 text-xs font-bold text-[#52776A]"><span className={`h-2 w-2 rounded-full ${cameraOn?"bg-green-500":"bg-[#9aa9a1]"}`}/>{cameraOn?"Caméra active":"En attente"}</span></div>
+          <div className="relative mt-4 aspect-video overflow-hidden rounded-2xl bg-[#18332D]">{cameraOn?<video ref={videoRef} autoPlay muted playsInline className="h-full w-full object-cover"/>:<div className="absolute inset-0 flex flex-col items-center justify-center text-white/80"><div className="grid h-16 w-16 place-items-center rounded-2xl bg-white/10"><Video size={30}/></div><p className="mt-4 font-semibold">Votre aperçu vidéo apparaîtra ici</p><p className="mt-1 text-xs text-white/50">Autorisez l’accès à la caméra pour commencer</p></div>}<div className="absolute bottom-3 left-3 rounded-full bg-black/40 px-3 py-1 text-xs text-white">{source} · Entrée</div></div>
+          <div className="mt-4 grid gap-3 sm:grid-cols-2"><label className="text-sm font-semibold text-[#587068]">Langue source<select value={source} onChange={e=>setSource(e.target.value as Lang)} className="mt-2 w-full rounded-xl border border-[#e1e9e2] bg-[#F7F8F4] p-3 text-[#18332D]"><option>LSF</option><option>ASL</option><option>BSL</option><option>LSE</option><option>LSI</option><option>LSC</option></select></label><label className="text-sm font-semibold text-[#587068]">Langue de destination<select value={target} onChange={e=>setTarget(e.target.value as Lang)} className="mt-2 w-full rounded-xl border border-[#e1e9e2] bg-[#F7F8F4] p-3 text-[#18332D]"><option>ASL</option><option>LSF</option><option>BSL</option><option>LSE</option><option>LSI</option><option>LSC</option></select></label></div>
+          <div className="mt-4 flex flex-wrap gap-2"><button onClick={toggleCamera} className={`inline-flex flex-1 items-center justify-center gap-2 rounded-xl px-4 py-3 font-bold ${cameraOn?"bg-[#fce8dc] text-[#a75c32]":"bg-[#18332D] text-white"}`}>{cameraOn?<><Square size={17}/> Arrêter la caméra</>:<><Camera size={17}/> Activer la caméra</>}</button><button onClick={demoRecognize} className="inline-flex flex-1 items-center justify-center gap-2 rounded-xl bg-[#F28B52] px-4 py-3 font-bold text-white hover:bg-[#e77c43]"><Sparkles size={17}/> Démo de traduction</button></div>
+          <p className="mt-3 text-xs leading-5 text-[#87958e]">La caméra fonctionne réellement dans le navigateur. La reconnaissance des signes est simulée dans cette version MVP : aucun modèle IA n’est connecté pour le moment.</p>
+        </div>
+        <div className="space-y-5"><div className="rounded-3xl border border-[#e4ebe5] bg-white p-5 shadow-sm"><div className="flex items-center gap-2"><MessageCircle size={18} className="text-[#F28B52]"/><h2 className="font-extrabold">Traduction écrite</h2></div><div className="mt-4 min-h-36 rounded-2xl bg-[#F7F8F4] p-4"><p className="text-xs font-bold uppercase tracking-wider text-[#87958e]">Texte reconnu · {source}</p><p className="mt-3 leading-7">{transcript||"Le texte reconnu apparaîtra ici après une traduction."}</p></div><div className="mt-3 rounded-2xl bg-[#eaf2ed] p-4"><p className="text-xs font-bold uppercase tracking-wider text-[#71847C]">Langue cible · {target}</p><p className="mt-2 font-semibold">{transcript? "Aperçu de traduction à valider par un locuteur de "+langName(target):"La traduction s’affichera ici."}</p></div></div>
+          <div className="rounded-3xl border border-[#e4ebe5] bg-white p-5 shadow-sm"><div className="flex items-center gap-2"><Hand size={18} className="text-[#F28B52]"/><h2 className="font-extrabold">Réponse en langue des signes</h2></div><div className="mt-4 grid min-h-32 place-items-center rounded-2xl bg-[#18332D] p-5 text-center text-white"><span className="text-4xl">🤟</span><p className="mt-2 text-sm font-semibold">{transcript?"Aperçu visuel · "+target:"L’avatar ou la vidéo signée apparaîtra ici."}</p></div><p className="mt-3 text-xs leading-5 text-[#87958e]">La restitution vidéo réelle nécessitera des séquences validées dans la langue cible ou un avatar entraîné.</p></div>
+          <div className="rounded-3xl border border-[#e4ebe5] bg-white p-5 shadow-sm"><h2 className="font-extrabold">Répondre par écrit</h2><textarea value={typedText} onChange={e=>setTypedText(e.target.value)} placeholder="Écrivez votre réponse ici..." rows={3} className="mt-3 w-full resize-none rounded-xl border border-[#e1e9e2] bg-[#F7F8F4] p-3 outline-none focus:border-[#80ad9b]"/><button onClick={translateTyped} className="mt-3 w-full rounded-xl bg-[#F28B52] px-4 py-3 font-bold text-white">Préparer la réponse</button></div>
+        </div></div>
+      </section>}
+
+      {tab === "Historique" && <section><PageHeading eyebrow="Vos échanges" title="Historique" description="Les traductions réalisées pendant cette session apparaissent ici."/><div className="mt-7 space-y-3">{history.length?history.map((h,i)=><div key={i} className="flex items-start gap-4 rounded-2xl border border-[#e4ebe5] bg-white p-4"><span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-[#eaf2ed]"><Languages/></span><div className="min-w-0 flex-1"><p className="font-semibold">{h.text}</p><p className="mt-1 text-xs text-[#71847C]">{h.from} → {h.to} · {h.time}</p></div><Check className="text-[#78a18d]" size={18}/></div>):<div className="rounded-3xl border border-dashed border-[#cbd9cf] bg-white p-12 text-center"><Clock3 className="mx-auto text-[#8ba398]" size={32}/><h3 className="mt-4 font-bold">Aucune traduction pour le moment</h3><p className="mt-2 text-sm text-[#71847C]">Vos échanges apparaîtront ici.</p><button onClick={()=>changeTab("Traduction")} className="mt-5 rounded-full bg-[#18332D] px-5 py-3 text-sm font-bold text-white">Commencer une traduction</button></div>}</div></section>}
+
+      {tab === "Profil" && <section><PageHeading eyebrow="Préférences" title="Mon profil" description="Personnalisez votre expérience Unity Signs."/><div className="mt-7 max-w-2xl rounded-3xl border border-[#e4ebe5] bg-white p-6 shadow-sm"><div className="flex items-center gap-4"><div className="grid h-16 w-16 place-items-center rounded-2xl bg-[#eaf2ed]"><UserRound size={30}/></div><div><h2 className="text-lg font-extrabold">Bienvenue sur Unity Signs</h2><p className="text-sm text-[#71847C]">Profil de démonstration · Session locale</p></div></div><div className="my-6 h-px bg-[#edf0ec]"/><label className="block text-sm font-bold">Ma langue des signes<select value={source} onChange={e=>setSource(e.target.value as Lang)} className="mt-2 w-full rounded-xl border border-[#e1e9e2] bg-[#F7F8F4] p-3">{languages.map(l=><option key={l.code} value={l.code}>{l.country} {l.code} — {l.name}</option>)}</select></label><label className="mt-5 block text-sm font-bold">Langue de mon interlocuteur<select value={target} onChange={e=>setTarget(e.target.value as Lang)} className="mt-2 w-full rounded-xl border border-[#e1e9e2] bg-[#F7F8F4] p-3">{languages.map(l=><option key={l.code} value={l.code}>{l.country} {l.code} — {l.name}</option>)}</select></label><div className="mt-6 rounded-2xl bg-[#eaf2ed] p-4 text-sm leading-6 text-[#52776A]"><ShieldCheck className="mb-2" size={20}/> Vos préférences sont conservées dans cette session de démonstration. La création de compte et la synchronisation cloud seront ajoutées dans une prochaine étape.</div></div></section>}
+    </div>
+
+    <footer className="border-t border-[#e6ebe6] bg-white"><div className="mx-auto flex max-w-7xl flex-col gap-2 px-4 py-6 text-xs text-[#82938B] sm:flex-row sm:items-center sm:justify-between sm:px-6 lg:px-8"><span>© 2026 Unity Signs · La communication sans frontières</span><span>Un prototype de hackathon — conçu pour rapprocher les langues.</span></div></footer>
+    <nav className="fixed bottom-0 left-0 right-0 z-40 grid grid-cols-5 border-t border-[#e1e9e2] bg-white/95 px-2 py-2 backdrop-blur md:hidden">{([{t:"Accueil" as Tab,i:<Home size={19}/>},{t:"Dictionnaire" as Tab,i:<BookOpen size={19}/>},{t:"Traduction" as Tab,i:<Camera size={19}/>},{t:"Historique" as Tab,i:<History size={19}/>},{t:"Profil" as Tab,i:<UserRound size={19}/>}]).map(x=><button key={x.t} onClick={()=>changeTab(x.t)} className={`flex flex-col items-center gap-1 rounded-xl py-1 text-[10px] font-semibold ${tab===x.t?"text-[#F28B52]":"text-[#82938B]"}`}>{x.i}{x.t}</button>)}</nav>
+    {selected&&<div className="fixed inset-0 z-50 flex items-center justify-center bg-[#10231f]/55 p-4" onClick={()=>setSelected(null)}><div className="w-full max-w-md rounded-3xl bg-white p-6 shadow-2xl" onClick={e=>e.stopPropagation()}><div className="flex items-start justify-between"><span className="grid h-16 w-16 place-items-center rounded-2xl bg-[#eaf2ed] text-4xl">{selected.emoji}</span><button onClick={()=>setSelected(null)} className="rounded-full bg-[#F7F8F4] p-2"><X size={18}/></button></div><p className="mt-5 text-xs font-bold uppercase tracking-wider text-[#F28B52]">{selected.category} · {source}</p><h2 className="mt-1 text-2xl font-extrabold">{selected.word}</h2><p className="mt-2 text-sm leading-6 text-[#71847C]">{selected.description}</p><div className="mt-5 grid aspect-video place-items-center rounded-2xl bg-[#18332D] text-center text-white"><div><span className="text-5xl">{selected.emoji}</span><p className="mt-3 text-sm font-semibold">Vidéo du signe à intégrer</p><p className="mt-1 text-xs text-white/55">Contenu pédagogique à valider par un locuteur natif</p></div></div><button onClick={()=>setSelected(null)} className="mt-5 w-full rounded-xl bg-[#18332D] py-3 font-bold text-white">Fermer</button></div></div>}
+  </main>;
+}
+
+function ActionCard({icon,title,desc,onClick,tag}:{icon:React.ReactNode;title:string;desc:string;onClick:()=>void;tag:string}) {
+  return <button onClick={onClick} className="rounded-3xl border border-[#e4ebe5] bg-white p-5 text-left shadow-sm transition hover:-translate-y-1 hover:shadow-soft"><div className="flex items-center justify-between"><span className="grid h-12 w-12 place-items-center rounded-2xl bg-[#eaf2ed] text-[#52776A]">{icon}</span><span className="rounded-full bg-[#F7F8F4] px-3 py-1 text-xs font-bold text-[#71847C]">{tag}</span></div><h3 className="mt-5 text-lg font-extrabold">{title}</h3><p className="mt-2 text-sm leading-6 text-[#71847C]">{desc}</p><span className="mt-5 inline-flex items-center gap-2 text-sm font-bold text-[#F28B52]">Découvrir <span>→</span></span></button>;
+}
+function PageHeading({eyebrow,title,description}:{eyebrow:string;title:string;description:string}) {
+  return <div><p className="text-xs font-bold uppercase tracking-[.2em] text-[#F28B52]">{eyebrow}</p><h1 className="mt-2 text-3xl font-extrabold tracking-tight sm:text-4xl">{title}</h1><p className="mt-3 max-w-2xl text-sm leading-6 text-[#71847C] sm:text-base">{description}</p></div>;
+}
