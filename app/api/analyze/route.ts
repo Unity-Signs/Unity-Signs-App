@@ -38,7 +38,7 @@ async function loadReferenceVideos() {
       } catch { return null; }
     }));
     for (const item of batch) {
-      if (!item || totalBytes + item.size > 12 * 1024 * 1024) continue;
+      if (!item || totalBytes + item.size > 9 * 1024 * 1024) continue;
       totalBytes += item.size;
       references.push({ word: item.word, data: item.data });
     }
