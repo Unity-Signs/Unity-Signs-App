@@ -3,7 +3,8 @@ import { NextResponse } from "next/server";
 export const runtime = "nodejs";
 
 const MAX_MEDIA_BYTES = 4 * 1024 * 1024;
-const ALLOWED_VIDEO_TYPES = new Set(["video/mp4", "video/webm", "video/quicktime"]);
+const ALLOWED_VIDEO_TYPES = new Set(["video/mp4", "video/webm", "video/quicktime", "video/mov"]);
+const GEMINI_VIDEO_MIME_TYPES = new Set(["video/mp4", "video/webm", "video/mov"]);
 
 function extractText(result: any) {
   return result?.candidates?.[0]?.content?.parts
@@ -48,8 +49,10 @@ async function askGemini(mimeType: string, data: string, kind: "video" | "image"
 
     const result = await response.json();
     if (!response.ok) {
-      console.error("Gemini API error:", result?.error?.message ?? response.status);
-      return NextResponse.json({ error: "Gemini n’a pas pu analyser ce fichier. Vérifiez le format vidéo et réessayez avec un clip plus court." }, { status: 502 });
+      const providerMessage = typeof result?.error?.message === "string" ? result.error.message : "";
+      console.error("Gemini API error:", providerMessage || response.status);
+      const safeMessage = providerMessage ? "Gemini a refusé la vidéo : " + providerMessage.slice(0, 500) : "Gemini a renvoyé une erreur HTTP " + response.status + ".";
+      return NextResponse.json({ error: safeMessage }, { status: 502 });
     }
 
     const analysis = extractText(result);
@@ -81,9 +84,15 @@ export async function POST(request: Request) {
     }
     // Browsers may append codec parameters, e.g. "video/webm;codecs=vp9".
     // Validate the media type separately and send Gemini the normalized MIME type.
-    const normalizedVideoType = video.type.split(";")[0].trim().toLowerCase();
-    if (!ALLOWED_VIDEO_TYPES.has(normalizedVideoType)) {
-      return NextResponse.json({ error: "Format non pris en charge. Utilisez MP4, WebM ou MOV." }, { status: 400 });
+    const normalizedBrowserType = video.type.split(";")[0].trim().toLowerCase();
+    const extension = video.name.split(".").pop()?.toLowerCase() || "";
+    const extensionMime: Record<string, string> = { mp4: "video/mp4", webm: "video/webm", mov: "video/mov" };
+    const normalizedVideoType = extensionMime[extension] || (normalizedBrowserType === "video/quicktime" ? "video/mov" : normalizedBrowserType);
+    if (!ALLOWED_VIDEO_TYPES.has(normalizedBrowserType) && !extensionMime[extension]) {
+      return NextResponse.json({ error: "Format non pris en charge. Utilisez un vrai fichier vidéo .mp4, .webm ou .mov (pas un fichier .svg)." }, { status: 400 });
+    }
+    if (!GEMINI_VIDEO_MIME_TYPES.has(normalizedVideoType)) {
+      return NextResponse.json({ error: "Format vidéo non reconnu par Gemini (" + normalizedVideoType + "). Réexportez le clip en MP4 ou WebM." }, { status: 400 });
     }
     if (video.size === 0 || video.size > MAX_MEDIA_BYTES) {
       return NextResponse.json({ error: "La vidéo doit peser entre 1 octet et 4 Mo. Enregistrez un clip plus court." }, { status: 413 });
