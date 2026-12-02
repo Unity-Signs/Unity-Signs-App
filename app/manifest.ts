@@ -5,7 +5,7 @@ export default function manifest(): MetadataRoute.Manifest {
     id: "/",
     name: "Unity Signs",
     short_name: "Unity Signs",
-    description: "Communiquer sans frontières grâce aux langues des signes.",
+    description: "Communiquer plus facilement grâce à la langue des signes française (LSF).",
     start_url: "/",
     scope: "/",
     display: "standalone",
