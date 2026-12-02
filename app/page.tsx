@@ -11,14 +11,32 @@ type Sign =  {
   description: string;
   langs: Lang[];
   translations?: Partial<Record<Lang, string>>;
+  videoPath?: string;
 };
 const languages: { code: Lang; name: string; country: string }[] = [
   { code: "LSF", name: "Française", country: "🇫🇷" }
 ];
 const signs: Sign[] = [
-  { word: "Bonjour", category: "Salutations", emoji: "👋", description: "Une façon chaleureuse de saluer.", langs: ["LSF"] },
-  { word: "Merci", category: "Salutations", emoji: "🤲", description: "Exprimer sa gratitude.", langs: ["LSF"] },
-  { word: "Au revoir", category: "Salutations", emoji: "🖐️", description: "Prendre congé.", langs: ["LSF"] },
+  { word: "Bonjour", category: "Politesse", emoji: "👋", description: "Saluer une personne.", langs: ["LSF"], videoPath: "Politesse/Bonjour.mp4" },
+  { word: "Merci", category: "Politesse", emoji: "🤲", description: "Exprimer sa gratitude.", langs: ["LSF"], videoPath: "Politesse/Merci.mp4" },
+  { word: "Au revoir", category: "Politesse", emoji: "🖐️", description: "Prendre congé.", langs: ["LSF"], videoPath: "Politesse/Au revoir.mp4" },
+  { word: "À tout à l'heure", category: "Politesse", emoji: "👋", description: "Dire que l’on se reverra dans la journée.", langs: ["LSF"], videoPath: "Politesse/a tout a l'heure.mp4" },
+  { word: "Bon appétit", category: "Politesse", emoji: "🍽️", description: "Souhaiter un bon repas.", langs: ["LSF"], videoPath: "Politesse/bon appetit.mp4" },
+  { word: "Bon week-end", category: "Politesse", emoji: "🌞", description: "Souhaiter un bon week-end.", langs: ["LSF"], videoPath: "Politesse/Bon week-end.mp4" },
+  { word: "Bonne journée", category: "Politesse", emoji: "☀️", description: "Souhaiter une bonne journée.", langs: ["LSF"], videoPath: "Politesse/Bonne journee.mp4" },
+  { word: "Bonne soirée", category: "Politesse", emoji: "🌙", description: "Souhaiter une bonne soirée.", langs: ["LSF"], videoPath: "Politesse/Bonne soiree.mp4" },
+  { word: "Ça a l'air bon", category: "Politesse", emoji: "😋", description: "Exprimer que quelque chose semble appétissant.", langs: ["LSF"], videoPath: "Politesse/ca a l'air bon.mp4" },
+  { word: "Bébé", category: "Famille", emoji: "👶", description: "Parler d’un bébé.", langs: ["LSF"], videoPath: "Famille/bebe.mp4" },
+  { word: "Enfant", category: "Famille", emoji: "🧒", description: "Parler d’un enfant.", langs: ["LSF"], videoPath: "Famille/enfant.mp4" },
+  { word: "Frère", category: "Famille", emoji: "👦", description: "Parler de son frère.", langs: ["LSF"], videoPath: "Famille/frere.mp4" },
+  { word: "Grand-mère", category: "Famille", emoji: "👵", description: "Parler de sa grand-mère.", langs: ["LSF"], videoPath: "Famille/grandmere.mp4" },
+  { word: "Grand-père", category: "Famille", emoji: "👴", description: "Parler de son grand-père.", langs: ["LSF"], videoPath: "Famille/granpere.mp4" },
+  { word: "Mère", category: "Famille", emoji: "👩", description: "Parler de sa mère.", langs: ["LSF"], videoPath: "Famille/mere.mp4" },
+  { word: "Père", category: "Famille", emoji: "👨", description: "Parler de son père.", langs: ["LSF"], videoPath: "Famille/pere.mp4" },
+  { word: "Sœur", category: "Famille", emoji: "👧", description: "Parler de sa sœur.", langs: ["LSF"], videoPath: "Famille/soeur.mp4" },
+  { word: "Avez-vous le numéro de votre médecin ?", category: "Aide", emoji: "🩺", description: "Demander les coordonnées du médecin.", langs: ["LSF"], videoPath: "Aide/avez vous le numero de votre medecin.mp4" },
+  { word: "Numéro de téléphone de votre famille", category: "Aide", emoji: "📞", description: "Demander le numéro d’un proche.", langs: ["LSF"], videoPath: "Aide/numero de telephone de votre famille.mp4" },
+  { word: "Où avez-vous mal ?", category: "Aide", emoji: "🩹", description: "Demander où une personne ressent une douleur.", langs: ["LSF"], videoPath: "Aide/ou avez vous mal.mp4" },
   { word: "S’il vous plaît", category: "Salutations", emoji: "🙏", description: "Formule de politesse.", langs: ["LSF"] },
   { word: "Heureux", category: "Émotions", emoji: "😊", description: "Exprimer la joie.", langs: ["LSF"] },
   { word: "Triste", category: "Émotions", emoji: "😔", description: "Exprimer la tristesse.", langs: ["LSF"] },
@@ -47,7 +65,7 @@ export default function HomePage() {
   const [notice, setNotice] = useState("");
   const videoRef = useRef<HTMLVideoElement>(null);
   const streamRef = useRef<MediaStream | null>(null);
-  const categories = ["Tout", "Salutations", "Émotions", "Famille", "Alimentation", "Vie quotidienne"];
+  const categories = ["Tout", "Politesse", "Famille", "Aide", "Salutations", "Émotions", "Alimentation", "Vie quotidienne"];
   const filtered = useMemo(() => signs.filter(s => (category === "Tout" || s.category === category) && s.word.toLowerCase().includes(query.toLowerCase())), [category, query]);
 
   useEffect(() => () => { streamRef.current?.getTracks().forEach(t => t.stop()); }, []);
@@ -130,6 +148,7 @@ export default function HomePage() {
     setTab(next); setSelected(null); setNotice("");
   }
   const langName = (code: Lang) => languages.find(l => l.code === code)?.name ?? code;
+  const getVideoUrl = (path: string) => `https://rifcykzgfhmqivkbahoj.supabase.co/storage/v1/object/public/VIDEO/${path.split("/").map(encodeURIComponent).join("/")}`;
 
   return <main className="min-h-screen">
     <header className="sticky top-0 z-30 border-b border-[#e6ebe6] bg-[#F7F8F4]/95 backdrop-blur">
@@ -197,7 +216,7 @@ export default function HomePage() {
 
     <footer className="border-t border-[#e6ebe6] bg-white"><div className="mx-auto flex max-w-7xl flex-col gap-2 px-4 py-6 text-xs text-[#82938B] sm:flex-row sm:items-center sm:justify-between sm:px-6 lg:px-8"><span>© 2026 Unity Signs · La communication sans frontières</span><span>Un prototype de hackathon — conçu pour rapprocher les langues.</span></div></footer>
     <nav className="fixed bottom-0 left-0 right-0 z-40 grid grid-cols-5 border-t border-[#e1e9e2] bg-white/95 px-2 py-2 backdrop-blur md:hidden">{([{t:"Accueil" as Tab,i:<Home size={19}/>},{t:"Dictionnaire" as Tab,i:<BookOpen size={19}/>},{t:"Traduction" as Tab,i:<Camera size={19}/>},{t:"Historique" as Tab,i:<History size={19}/>},{t:"Profil" as Tab,i:<UserRound size={19}/>}]).map(x=><button key={x.t} onClick={()=>changeTab(x.t)} className={`flex flex-col items-center gap-1 rounded-xl py-1 text-[10px] font-semibold ${tab===x.t?"text-[#F28B52]":"text-[#82938B]"}`}>{x.i}{x.t}</button>)}</nav>
-    {selected&&<div className="fixed inset-0 z-50 flex items-center justify-center bg-[#10231f]/55 p-4" onClick={()=>setSelected(null)}><div className="w-full max-w-md rounded-3xl bg-white p-6 shadow-2xl" onClick={e=>e.stopPropagation()}><div className="flex items-start justify-between"><span className="grid h-16 w-16 place-items-center rounded-2xl bg-[#eaf2ed] text-4xl">{selected.emoji}</span><button onClick={()=>setSelected(null)} className="rounded-full bg-[#F7F8F4] p-2"><X size={18}/></button></div><p className="mt-5 text-xs font-bold uppercase tracking-wider text-[#F28B52]">{selected.category} · {source}</p><h2 className="mt-1 text-2xl font-extrabold">{selected.word}</h2><p className="mt-2 text-sm leading-6 text-[#71847C]">{selected.description}</p><div className="mt-5 grid aspect-video place-items-center rounded-2xl bg-[#18332D] text-center text-white"><div><span className="text-5xl">{selected.emoji}</span><p className="mt-3 text-sm font-semibold">Vidéo du signe à intégrer</p><p className="mt-1 text-xs text-white/55">Contenu pédagogique à valider par un locuteur natif</p></div></div><button onClick={()=>setSelected(null)} className="mt-5 w-full rounded-xl bg-[#18332D] py-3 font-bold text-white">Fermer</button></div></div>}
+    {selected&&<div className="fixed inset-0 z-50 flex items-center justify-center bg-[#10231f]/55 p-4" onClick={()=>setSelected(null)}><div className="w-full max-w-md rounded-3xl bg-white p-6 shadow-2xl" onClick={e=>e.stopPropagation()}><div className="flex items-start justify-between"><span className="grid h-16 w-16 place-items-center rounded-2xl bg-[#eaf2ed] text-4xl">{selected.emoji}</span><button onClick={()=>setSelected(null)} className="rounded-full bg-[#F7F8F4] p-2"><X size={18}/></button></div><p className="mt-5 text-xs font-bold uppercase tracking-wider text-[#F28B52]">{selected.category} · {source}</p><h2 className="mt-1 text-2xl font-extrabold">{selected.word}</h2><p className="mt-2 text-sm leading-6 text-[#71847C]">{selected.description}</p>{selected.videoPath ? <video key={selected.videoPath} src={getVideoUrl(selected.videoPath)} controls playsInline preload="metadata" className="mt-5 aspect-video w-full rounded-2xl bg-[#18332D]" aria-label={`Vidéo du signe ${selected.word}`} /> : <div className="mt-5 grid aspect-video place-items-center rounded-2xl bg-[#18332D] text-center text-white"><div><span className="text-5xl">{selected.emoji}</span><p className="mt-3 text-sm font-semibold">Vidéo non disponible pour ce mot</p><p className="mt-1 text-xs text-white/55">Cette entrée sera complétée ultérieurement.</p></div></div>}<button onClick={()=>setSelected(null)} className="mt-5 w-full rounded-xl bg-[#18332D] py-3 font-bold text-white">Fermer</button></div></div>}
   </main>;
 }
 
