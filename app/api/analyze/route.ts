@@ -2,38 +2,32 @@ import { NextResponse } from "next/server";
 
 export const runtime = "nodejs";
 
-const MAX_IMAGE_BYTES = 4 * 1024 * 1024;
-const ALLOWED_MIME_TYPES = new Set(["image/jpeg", "image/png", "image/webp"]);
+const MAX_MEDIA_BYTES = 4 * 1024 * 1024;
+const ALLOWED_VIDEO_TYPES = new Set(["video/mp4", "video/webm", "video/quicktime"]);
 
-export async function POST(request: Request) {
-  const apiKey = process.env.GEMINI_API_KEY;
+function extractText(result: any) {
+  return result?.candidates?.[0]?.content?.parts
+    ?.map((part: { text?: string }) => part.text ?? "")
+    .join("\n")
+    .trim();
+}
+
+async function askGemini(mimeType: string, data: string, kind: "video" | "image") {
+  const apiKey = process.env.Google_API_Key || process.env.GEMINI_API_KEY;
   if (!apiKey) {
     return NextResponse.json(
-      { error: "L’analyse IA n’est pas configurée. Ajoutez GEMINI_API_KEY dans les variables d’environnement." },
+      { error: "L’analyse IA n’est pas configurée. Ajoutez Google_API_Key (ou GEMINI_API_KEY) dans les variables d’environnement Vercel." },
       { status: 503 }
     );
   }
 
-  let body: { image?: unknown; mimeType?: unknown };
-  try {
-    body = await request.json();
-  } catch {
-    return NextResponse.json({ error: "Requête JSON invalide." }, { status: 400 });
-  }
-
-  if (typeof body.image !== "string" || typeof body.mimeType !== "string" ||
-      !ALLOWED_MIME_TYPES.has(body.mimeType)) {
-    return NextResponse.json({ error: "Image JPEG, PNG ou WebP requise." }, { status: 400 });
-  }
-
-  const image = body.image.replace(/^data:[^;]+;base64,/, "");
-  if (!/^[A-Za-z0-9+/]+={0,2}$/.test(image) || Buffer.byteLength(image, "base64") > MAX_IMAGE_BYTES) {
-    return NextResponse.json({ error: "Image invalide ou trop volumineuse (4 Mo maximum)." }, { status: 413 });
-  }
+  const instruction = kind === "video"
+    ? "Tu es un assistant d'observation vidéo pour un projet éducatif consacré à la langue des signes française (LSF). Observe la séquence dans le temps : mouvements et trajectoires des mains, configurations et orientations visibles, changements entre les deux mains, posture, expressions faciales si elles sont visibles et qualité du cadrage. Décris les éléments observables et leur évolution. N'invente jamais une traduction, un mot, un signe, une intention ou un niveau de confiance. Ne prétends pas traduire la LSF : sans modèle spécialisé et corpus validé, une observation Gemini n'est pas une traduction fiable. Si la vidéo est trop courte, floue ou incomplète, dis-le. Réponds en français avec 3 rubriques courtes : « Mouvements observés », « Limites », « Étape suivante ». Précise qu'il s'agit d'une aide expérimentale et non d'une traduction."
+    : "Tu es un assistant d'observation visuelle pour un projet éducatif sur la LSF. Analyse uniquement les éléments visibles de cette image : présence et position des mains, orientation approximative, configuration visible et qualité/cadrage. Une image fixe ne permet pas de reconnaître de façon fiable un signe LSF. N'invente jamais un mot, une traduction ou un niveau de confiance. Réponds en français en 3 rubriques courtes : « Observation », « Limites », « Étape suivante ». Précise qu'il s'agit d'une aide expérimentale et non d'une traduction.";
 
   try {
     const response = await fetch(
-      "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-lite:generateContent",
+      "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent",
       {
         method: "POST",
         headers: {
@@ -43,13 +37,11 @@ export async function POST(request: Request) {
         body: JSON.stringify({
           contents: [{
             parts: [
-              {
-                text: "Tu es un assistant d'observation visuelle pour un projet éducatif sur la langue des signes française (LSF). Analyse uniquement les éléments visibles de cette image : présence et position des mains, orientation approximative, configuration visible, qualité/cadrage de l'image. Une image fixe ne permet pas de reconnaître de façon fiable un signe LSF : le mouvement, les expressions du visage, le corps et le contexte grammatical comptent. N'invente jamais un mot, une traduction, un signe ou un niveau de confiance. Si le signe ne peut pas être identifié sans ambiguïté, dis-le clairement. Réponds en français en 3 rubriques courtes : « Observation », « Limites », « Étape suivante ». Précise qu'il s'agit d'une aide expérimentale et non d'une traduction."
-              },
-              { inline_data: { mime_type: body.mimeType, data: image } }
+              { text: instruction },
+              { inline_data: { mime_type: mimeType, data } }
             ]
           }],
-          generationConfig: { temperature: 0.1, maxOutputTokens: 350 }
+          generationConfig: { temperature: 0.1, maxOutputTokens: kind === "video" ? 600 : 350 }
         })
       }
     );
@@ -57,21 +49,61 @@ export async function POST(request: Request) {
     const result = await response.json();
     if (!response.ok) {
       console.error("Gemini API error:", result?.error?.message ?? response.status);
-      return NextResponse.json({ error: "Le service IA est momentanément indisponible." }, { status: 502 });
+      return NextResponse.json({ error: "Gemini n’a pas pu analyser ce fichier. Vérifiez le format vidéo et réessayez avec un clip plus court." }, { status: 502 });
     }
 
-    const text = result?.candidates?.[0]?.content?.parts
-      ?.map((part: { text?: string }) => part.text ?? "")
-      .join("\n")
-      .trim();
-
-    if (!text) {
-      return NextResponse.json({ error: "L’IA n’a pas pu analyser cette image." }, { status: 502 });
+    const analysis = extractText(result);
+    if (!analysis) {
+      return NextResponse.json({ error: "Gemini n’a pas retourné d’observation exploitable." }, { status: 502 });
     }
 
-    return NextResponse.json({ analysis: text, model: "gemini-2.5-flash-lite" });
+    return NextResponse.json({ analysis, model: "gemini-2.5-flash", mediaType: kind });
   } catch (error) {
     console.error("Analysis request failed:", error);
     return NextResponse.json({ error: "Impossible de contacter le service IA." }, { status: 502 });
   }
+}
+
+export async function POST(request: Request) {
+  const contentType = request.headers.get("content-type") || "";
+
+  if (contentType.includes("multipart/form-data")) {
+    let form: FormData;
+    try {
+      form = await request.formData();
+    } catch {
+      return NextResponse.json({ error: "Envoi vidéo invalide." }, { status: 400 });
+    }
+
+    const video = form.get("video");
+    if (!(video instanceof File)) {
+      return NextResponse.json({ error: "Sélectionnez une vidéo à analyser." }, { status: 400 });
+    }
+    if (!ALLOWED_VIDEO_TYPES.has(video.type)) {
+      return NextResponse.json({ error: "Format non pris en charge. Utilisez MP4, WebM ou MOV." }, { status: 400 });
+    }
+    if (video.size === 0 || video.size > MAX_MEDIA_BYTES) {
+      return NextResponse.json({ error: "La vidéo doit peser entre 1 octet et 4 Mo. Enregistrez un clip plus court." }, { status: 413 });
+    }
+
+    const data = Buffer.from(await video.arrayBuffer()).toString("base64");
+    return askGemini(video.type, data, "video");
+  }
+
+  // Compatibilité avec l'ancien envoi d'image.
+  let body: { image?: unknown; mimeType?: unknown };
+  try {
+    body = await request.json();
+  } catch {
+    return NextResponse.json({ error: "Requête invalide. Envoyez une vidéo ou une image." }, { status: 400 });
+  }
+  const allowedImages = new Set(["image/jpeg", "image/png", "image/webp"]);
+  if (typeof body.image !== "string" || typeof body.mimeType !== "string" || !allowedImages.has(body.mimeType)) {
+    return NextResponse.json({ error: "Vidéo MP4/WebM/MOV ou image JPEG/PNG/WebP requise." }, { status: 400 });
+  }
+  const image = body.image.replace(/^data:[^;]+;base64,/, "");
+  if (!/^[A-Za-z0-9+/]+={0,2}$/.test(image) || Buffer.byteLength(image, "base64") > MAX_MEDIA_BYTES) {
+    return NextResponse.json({ error: "Image invalide ou trop volumineuse (4 Mo maximum)." }, { status: 413 });
+  }
+  return askGemini(body.mimeType, image, "image");
 }
