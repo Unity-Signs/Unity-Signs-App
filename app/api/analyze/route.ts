@@ -64,9 +64,9 @@ async function askGemini(mimeType: string, data: string, kind: "video" | "image"
   }
 
   const instruction = kind === "video"
-    ? `Tu es un assistant expérimental de reconnaissance de LSF. La dernière vidéo fournie est la VIDÉO À IDENTIFIER. Les vidéos précédentes, chacune précédée d’une étiquette, sont des EXEMPLES DE RÉFÉRENCE du dictionnaire Unity Signs. Compare les mouvements, formes et orientations des mains, trajectoires, emplacement et éléments non manuels.
-Références disponibles : ${references.map((r) => r.word).join(", ") || "aucune"}.
-Si un exemple correspond clairement, indique le signe reconnu et son équivalent français. Si plusieurs signes successifs sont clairement visibles, ne restitue que ceux que les références permettent d’identifier. Si aucun exemple ne correspond avec une confiance suffisante, réponds exactement : « Aucun signe du dictionnaire n’a pu être reconnu avec fiabilité. » Ne confonds pas ressemblance approximative et correspondance. Ces références couvrent un vocabulaire limité, pas toutes les phrases LSF. Ne décris pas la caméra ou l’apparence de la personne. Format : « Correspondance(s) du dictionnaire : » puis les signes et leur traduction, ou le message d’incertitude. Résultat expérimental à vérifier par une personne compétente en LSF.`
+    ? `Tu es un assistant expérimental d’analyse de langues des signes. La dernière vidéo fournie est la VIDÉO À IDENTIFIER. Les vidéos précédentes, chacune précédée d’une étiquette, sont des EXEMPLES DE RÉFÉRENCE LSF du dictionnaire Unity Signs. Examine prudemment les mouvements des mains, leur orientation, les trajectoires, l’emplacement, les expressions du visage et les éléments non manuels.
+Propose une langue parmi LSF, ASL, BSL, LSE, LSI, LSC ou UNKNOWN. Les références disponibles sont exclusivement des exemples LSF : ${references.map((r) => r.word).join(", ") || "aucune"}. Elles ne permettent pas à elles seules de certifier la langue. Ne prétends pas identifier une langue sur la base de la nationalité ou de l’apparence du signant. Si les indices linguistiques sont insuffisants ou ambigus, utilise UNKNOWN et une confiance faible. N’identifie un signe que si une correspondance avec les références est claire ; ne transforme pas une phrase entière en français si les signes ne sont pas réellement reconnus. La reconnaissance des langues autres que la LSF n’est pas prise en charge par ce dictionnaire.
+Réponds UNIQUEMENT avec un objet JSON valide, sans balises Markdown, avec exactement ces propriétés : {"languageCode":"LSF|ASL|BSL|LSE|LSI|LSC|UNKNOWN","confidence":0.0,"needsConfirmation":true,"reason":"explication courte en français","translation":"traduction française uniquement des signes de référence clairement reconnus, sinon message d’incertitude"}. confidence doit être un nombre entre 0 et 1. needsConfirmation doit être true si confidence est inférieure à 0.80, si languageCode vaut UNKNOWN, ou si la vidéo est ambiguë. La confiance est une estimation du modèle, pas une mesure validée.`
     : "Tu dois tenter d'identifier le message en LSF représenté sur cette image et le traduire en français uniquement si le signe est identifiable sans spéculation. Une image fixe ne montre pas le mouvement et ne suffit souvent pas à reconnaître un signe : dans ce cas, réponds exactement « Traduction non déterminable à partir de cette image seule. » Ne décris pas le cadrage ni la position des mains. N'invente jamais de traduction. Format : « Traduction française : » suivi du texte, ou du message d'incertitude.";
 
   try {
@@ -100,12 +100,32 @@ Si un exemple correspond clairement, indique le signe reconnu et son équivalent
       return NextResponse.json({ error: safeMessage }, { status: 502 });
     }
 
-    const analysis = extractText(result);
-    if (!analysis) {
-      return NextResponse.json({ error: "Gemini n’a pas retourné d’observation exploitable." }, { status: 502 });
+    const rawAnalysis = extractText(result);
+    if (!rawAnalysis) {
+      return NextResponse.json({ error: "Le modèle n’a pas retourné d’observation exploitable." }, { status: 502 });
     }
-
-    return NextResponse.json({ analysis, model: GEMINI_MODEL, mediaType: kind });
+    if (kind === "video") {
+      let structured: any = null;
+      try {
+        const cleaned = rawAnalysis.replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, "").trim();
+        structured = JSON.parse(cleaned);
+      } catch { /* Treat malformed model output as uncertain rather than inventing a language. */ }
+      const allowedLanguages = new Set(["LSF", "ASL", "BSL", "LSE", "LSI", "LSC"]);
+      const languageCode = allowedLanguages.has(structured?.languageCode) ? structured.languageCode : "UNKNOWN";
+      const confidence = typeof structured?.confidence === "number" && Number.isFinite(structured.confidence)
+        ? Math.max(0, Math.min(1, structured.confidence)) : 0;
+      const translation = typeof structured?.translation === "string" ? structured.translation.slice(0, 3000) : "Langue ou message non déterminé avec fiabilité.";
+      return NextResponse.json({
+        analysis: translation,
+        detectedLanguage: languageCode,
+        confidence,
+        needsConfirmation: languageCode === "UNKNOWN" || confidence < 0.8 || Boolean(structured?.needsConfirmation),
+        reason: typeof structured?.reason === "string" ? structured.reason.slice(0, 500) : "Identification incertaine : confirmation nécessaire.",
+        model: GEMINI_MODEL,
+        mediaType: kind
+      });
+    }
+    return NextResponse.json({ analysis: rawAnalysis, model: GEMINI_MODEL, mediaType: kind });
   } catch (error) {
     console.error("Analysis request failed:", error);
     return NextResponse.json({ error: "Impossible de contacter le service IA." }, { status: 502 });
