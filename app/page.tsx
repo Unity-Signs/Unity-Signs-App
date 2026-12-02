@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { BookOpen, Camera, Check, ChevronDown, CircleHelp, Clock3, Globe2, Hand, History, Home, Languages, Menu, MessageCircle, Mic, Play, Search, Settings, ShieldCheck, Sparkles, Square, Upload, UserRound, Video, X } from "lucide-react";
 
-type Lang = "LSF" | "ASL" | "BSL" | "LSE" | "LSI" | "LSC";
+type Lang = "LSF";
 type Sign =  {
   word: string;
   category: string;
@@ -14,12 +14,7 @@ type Sign =  {
   videoPath?: string;
 };
 const languages: { code: Lang; name: string; country: string }[] = [
-  { code: "LSF", name: "Française", country: "🇫🇷" },
-  { code: "ASL", name: "Américaine", country: "🇺🇸" },
-  { code: "BSL", name: "Britannique", country: "🇬🇧" },
-  { code: "LSE", name: "Espagnole", country: "🇪🇸" },
-  { code: "LSI", name: "Italienne", country: "🇮🇹" },
-  { code: "LSC", name: "Catalane", country: "🏴" }
+  { code: "LSF", name: "Française", country: "🇫🇷" }
 ];
 const signs: Sign[] = [
   { word: "Bonjour", category: "Politesse", emoji: "👋", description: "Saluer une personne.", langs: ["LSF"], videoPath: "Politesse/Bonjour.mp4" },
@@ -201,13 +196,13 @@ export default function HomePage() {
       const result = await response.json();
       if (!response.ok) throw new Error(result.error || "Analyse vidéo impossible.");
       setAnalysis(result.analysis || "Aucune traduction fiable n’a été produite.");
-      const supportedCodes: Lang[] = ["LSF", "ASL", "BSL", "LSE", "LSI", "LSC"];
+      const supportedCodes: Lang[] = ["LSF"];
       const candidate = supportedCodes.includes(result.detectedLanguage) ? result.detectedLanguage as Lang : "UNKNOWN";
       setDetectedLanguage(candidate);
       setLanguageConfidence(typeof result.confidence === "number" ? Math.max(0, Math.min(1, result.confidence)) : null);
       setLanguageNeedsConfirmation(Boolean(result.needsConfirmation) || candidate === "UNKNOWN");
       setLanguageConfirmed(false);
-      setLanguageReason(typeof result.reason === "string" ? result.reason : "La langue proposée doit être vérifiée par l’utilisateur.");
+      setLanguageReason(typeof result.reason === "string" ? result.reason : "La présence de LSF doit être confirmée par l’utilisateur.");
       if (result.referenceCount) setAnalysis((result.analysis || "") + `\n\nComparaison effectuée avec ${result.referenceCount} vidéo(s) du dictionnaire Unity Signs.`);
     } catch (error) {
       setNotice(error instanceof Error ? error.message : "L’analyse vidéo a échoué.");
@@ -233,13 +228,13 @@ export default function HomePage() {
     setNotice("Vidéo importée et prête à être analysée.");
   }
   function confirmDetectedLanguage() {
-    if (detectedLanguage === "UNKNOWN") {
-      setNotice("Choisissez manuellement la langue des signes avant de poursuivre.");
+    if (detectedLanguage !== "LSF") {
+      setNotice("La vidéo n’a pas permis de proposer la LSF avec suffisamment de certitude. Veuillez refaire un enregistrement plus clair.");
       return;
     }
     setSource(detectedLanguage);
     setLanguageConfirmed(true);
-    setNotice(`Langue confirmée : ${detectedLanguage}. Attention, la reconnaissance et la traduction des langues autres que la LSF ne sont pas encore prises en charge par le dictionnaire actuel.`);
+    setNotice(`Langue source confirmée : LSF. La reconnaissance reste expérimentale et limitée aux signes de référence disponibles.`);
   }
   function translateTyped() {
     if (!typedText.trim()) return;
@@ -294,7 +289,7 @@ export default function HomePage() {
             <ActionCard icon={<History/>} title="Mes traductions" desc="Retrouvez les dernières traductions de cette session." onClick={() => changeTab("Historique")} tag="Retrouver"/>
           </div>
         </section>
-        <section className="mt-12"><div className="flex items-center justify-between"><div><p className="text-xs font-bold uppercase tracking-[.2em] text-[#F28B52]">Bibliothèque</p><h2 className="mt-2 text-2xl font-extrabold">Langues envisagées pour identification</h2></div><button onClick={() => changeTab("Dictionnaire")} className="text-sm font-bold text-[#52776A]">Tout voir →</button></div><p className="mt-2 text-sm text-[#71847C]">Langues candidates pour une future identification. Le dictionnaire vidéo actuellement intégré contient des exemples LSF uniquement.</p><div className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">{languages.map(l => <button key={l.code} onClick={() => {setSource(l.code);changeTab("Dictionnaire");}} className="rounded-2xl border border-[#e5ebe5] bg-white p-4 text-left shadow-sm transition hover:-translate-y-1 hover:shadow-soft"><span className="text-2xl">{l.country}</span><p className="mt-3 font-extrabold">{l.code}</p><p className="text-xs text-[#71847C]">{l.name}</p></button>)}</div></section>
+        <section className="mt-12"><div className="flex items-center justify-between"><div><p className="text-xs font-bold uppercase tracking-[.2em] text-[#F28B52]">Bibliothèque</p><h2 className="mt-2 text-2xl font-extrabold">Langue des signes prise en charge</h2></div><button onClick={() => changeTab("Dictionnaire")} className="text-sm font-bold text-[#52776A]">Tout voir →</button></div><p className="mt-2 text-sm text-[#71847C]">Unity Signs se concentre actuellement sur la langue des signes française (LSF).</p><div className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">{languages.map(l => <button key={l.code} onClick={() => {setSource(l.code);changeTab("Dictionnaire");}} className="rounded-2xl border border-[#e5ebe5] bg-white p-4 text-left shadow-sm transition hover:-translate-y-1 hover:shadow-soft"><span className="text-2xl">{l.country}</span><p className="mt-3 font-extrabold">{l.code}</p><p className="text-xs text-[#71847C]">{l.name}</p></button>)}</div></section>
       </>}
 
       {tab === "Dictionnaire" && <section><PageHeading eyebrow="Apprendre à son rythme" title="Dictionnaire des signes" description="Recherchez un mot, choisissez une langue et explorez le vocabulaire."/><div className="mt-7 grid gap-4 md:grid-cols-[1fr_auto]"><div className="relative"><Search className="absolute left-4 top-1/2 -translate-y-1/2 text-[#82938B]" size={19}/><input value={query} onChange={e=>setQuery(e.target.value)} placeholder="Rechercher un mot..." className="w-full rounded-2xl border border-[#e1e9e2] bg-white py-4 pl-12 pr-4 outline-none focus:border-[#80ad9b]"/></div><select value={source} onChange={e=>setSource(e.target.value as Lang)} className="rounded-2xl border border-[#e1e9e2] bg-white px-4 py-4 font-semibold outline-none"><option value="LSF">🇫🇷 LSF — Française</option></select></div>
@@ -311,7 +306,7 @@ export default function HomePage() {
           {recordedUrl && <div className="mt-4 rounded-2xl border border-[#e1e9e2] bg-[#F7F8F4] p-3"><p className="mb-2 text-sm font-bold text-[#18332D]">Vidéo à analyser</p><video src={recordedUrl} controls playsInline className="aspect-video w-full rounded-xl bg-[#18332D]" /><p className="mt-2 text-xs text-[#71847C]">{recordedClip ? (recordedClip.size / 1024 / 1024).toFixed(2) + " Mo" : ""}</p><button onClick={() => setClip(null)} className="mt-2 text-xs font-bold text-[#a75c32]">Retirer cette vidéo</button></div>}
           <div className="mt-4 grid gap-2 sm:grid-cols-2"><button onClick={toggleCamera} disabled={recording} className={`inline-flex items-center justify-center gap-2 rounded-xl px-4 py-3 font-bold disabled:opacity-50 ${cameraOn?"bg-[#fce8dc] text-[#a75c32]":"bg-[#18332D] text-white"}`}>{cameraOn?<><Square size={17}/> Arrêter la caméra</>:<><Camera size={17}/> Activer la caméra</>}</button><button onClick={recording?stopRecording:startRecording} disabled={!cameraOn || aiLoading} className={`inline-flex items-center justify-center gap-2 rounded-xl px-4 py-3 font-bold text-white disabled:cursor-not-allowed disabled:opacity-50 ${recording?"bg-red-600":"bg-[#52776A]"}`}>{recording?<><Square size={17}/> Arrêter l’enregistrement</>:<><Video size={17}/> Enregistrer un signe</>}</button><label className="inline-flex cursor-pointer items-center justify-center gap-2 rounded-xl border border-[#dce7df] bg-white px-4 py-3 text-sm font-bold text-[#52776A]"><Upload size={17}/> Importer une vidéo<input type="file" accept=".mp4,.webm,.mov,video/mp4,video/webm,video/quicktime" onChange={handleVideoUpload} className="sr-only"/></label><button onClick={analyzeVideo} disabled={!recordedClip || aiLoading || recording} className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#F28B52] px-4 py-3 font-bold text-white hover:bg-[#e77c43] disabled:cursor-not-allowed disabled:opacity-50"><Sparkles size={17}/>{aiLoading ? "Analyse en cours…" : "Analyser la vidéo"}</button></div>
           <p className="mt-3 text-xs leading-5 text-[#87958e]">Enregistrez un clip de 8 secondes maximum ou importez une vidéo MP4, WebM ou MOV de 4 Mo maximum. La vidéo est envoyée au service d’analyse uniquement lorsque vous le demandez. L’identification de langue est une hypothèse expérimentale, pas une reconnaissance certifiée.</p>
-          {analysis && <div className="mt-4 rounded-2xl border border-[#dce9df] bg-[#f3f8f4] p-4"><p className="mb-2 text-sm font-extrabold text-[#18332D]">Identification proposée</p><p className="text-sm font-semibold text-[#18332D]">{detectedLanguage === "UNKNOWN" ? "Langue non déterminée" : `${detectedLanguage} — ${langName(detectedLanguage)}`}{languageConfidence !== null ? ` · confiance estimée ${Math.round(languageConfidence * 100)} %` : ""}</p><p className="mt-2 text-xs leading-5 text-[#71847C]">{languageReason}</p>{languageNeedsConfirmation && <div className="mt-3 rounded-xl border border-[#f1d2bd] bg-[#fff4ec] p-3"><p className="text-sm font-bold text-[#85502f]">Veuillez confirmer la langue</p><select value={detectedLanguage === "UNKNOWN" ? source : detectedLanguage} onChange={e => { setDetectedLanguage(e.target.value as Lang); setLanguageConfirmed(false); }} className="mt-2 w-full rounded-lg border border-[#e1e9e2] bg-white p-2 text-sm">{languages.map(l => <option key={l.code} value={l.code}>{l.country} {l.code} — {l.name}</option>)}</select><button onClick={confirmDetectedLanguage} className="mt-2 w-full rounded-lg bg-[#18332D] px-3 py-2 text-sm font-bold text-white">Confirmer cette langue</button></div>}{!languageNeedsConfirmation && <p className="mt-2 text-xs font-semibold text-[#52776A]">Langue proposée automatiquement ; vérifiez toujours le résultat.</p>}<div className="mt-4 border-t border-[#dce9df] pt-3"><p className="mb-2 text-sm font-extrabold text-[#18332D]">Résultat expérimental</p><p className="whitespace-pre-line text-sm leading-6 text-[#527068]">{analysis}</p></div></div>}
+          {analysis && <div className="mt-4 rounded-2xl border border-[#dce9df] bg-[#f3f8f4] p-4"><p className="mb-2 text-sm font-extrabold text-[#18332D]">Identification proposée</p><p className="text-sm font-semibold text-[#18332D]">{detectedLanguage === "UNKNOWN" ? "Langue non déterminée" : `${detectedLanguage} — ${langName(detectedLanguage)}`}{languageConfidence !== null ? ` · confiance estimée ${Math.round(languageConfidence * 100)} %` : ""}</p><p className="mt-2 text-xs leading-5 text-[#71847C]">{languageReason}</p>{languageNeedsConfirmation && <div className="mt-3 rounded-xl border border-[#f1d2bd] bg-[#fff4ec] p-3"><p className="text-sm font-bold text-[#85502f]">Veuillez confirmer qu’il s’agit bien de LSF</p><p className="mt-2 rounded-lg bg-white p-2 text-sm font-semibold text-[#18332D]">🇫🇷 LSF — Langue des signes française</p><button onClick={confirmDetectedLanguage} className="mt-2 w-full rounded-lg bg-[#18332D] px-3 py-2 text-sm font-bold text-white">Confirmer cette langue</button></div>}{!languageNeedsConfirmation && <p className="mt-2 text-xs font-semibold text-[#52776A]">La vidéo semble contenir de la LSF. Vérifiez le résultat : cette détection n’est pas certifiée.</p>}<div className="mt-4 border-t border-[#dce9df] pt-3"><p className="mb-2 text-sm font-extrabold text-[#18332D]">Résultat expérimental</p><p className="whitespace-pre-line text-sm leading-6 text-[#527068]">{analysis}</p></div></div>}
         </div>
         <div className="space-y-5"><div className="rounded-3xl border border-[#e4ebe5] bg-white p-5 shadow-sm"><div className="flex items-center gap-2"><MessageCircle size={18} className="text-[#F28B52]"/><h2 className="font-extrabold">Traduction écrite</h2></div><div className="mt-4 min-h-36 rounded-2xl bg-[#F7F8F4] p-4"><p className="text-xs font-bold uppercase tracking-wider text-[#87958e]">Texte reconnu · {source}</p><p className="mt-3 leading-7">{transcript||"Le texte reconnu apparaîtra ici après une traduction."}</p></div><div className="mt-3 rounded-2xl bg-[#eaf2ed] p-4"><p className="text-xs font-bold uppercase tracking-wider text-[#71847C]">Langue cible · {target}</p><p className="mt-2 font-semibold">{transcript? "Texte saisi manuellement — aucune traduction automatique n’a été effectuée.": "La traduction s’affichera ici après intégration d’un moteur LSF validé."}</p></div></div>
           <div className="rounded-3xl border border-[#e4ebe5] bg-white p-5 shadow-sm"><div className="flex items-center gap-2"><Hand size={18} className="text-[#F28B52]"/><h2 className="font-extrabold">Réponse en langue des signes</h2></div><div className="mt-4 grid min-h-32 place-items-center rounded-2xl bg-[#18332D] p-5 text-center text-white"><span className="text-4xl">🤟</span><p className="mt-2 text-sm font-semibold">{transcript?"Aperçu visuel · "+target:"L’avatar ou la vidéo signée apparaîtra ici."}</p></div><p className="mt-3 text-xs leading-5 text-[#87958e]">La restitution vidéo réelle nécessitera des séquences validées dans la langue cible ou un avatar entraîné.</p></div>
