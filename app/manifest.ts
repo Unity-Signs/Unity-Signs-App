@@ -14,7 +14,7 @@ export default function manifest(): MetadataRoute.Manifest {
     theme_color: "#18332D",
     icons: [
       { src: "/icons/unity-signs.svg", sizes: "192x192", type: "image/svg+xml", purpose: "any" },
-      { src: "/icons/unity-signs.svg", sizes: "512x512", type: "image/svg+xml", purpose: "any maskable" }
+      { src: "/icons/unity-signs.svg", sizes: "512x512", type: "image/svg+xml", purpose: "maskable" }
     ]
   };
 }
