@@ -79,7 +79,10 @@ export async function POST(request: Request) {
     if (!(video instanceof File)) {
       return NextResponse.json({ error: "Sélectionnez une vidéo à analyser." }, { status: 400 });
     }
-    if (!ALLOWED_VIDEO_TYPES.has(video.type)) {
+    // Browsers may append codec parameters, e.g. "video/webm;codecs=vp9".
+    // Validate the media type separately and send Gemini the normalized MIME type.
+    const normalizedVideoType = video.type.split(";")[0].trim().toLowerCase();
+    if (!ALLOWED_VIDEO_TYPES.has(normalizedVideoType)) {
       return NextResponse.json({ error: "Format non pris en charge. Utilisez MP4, WebM ou MOV." }, { status: 400 });
     }
     if (video.size === 0 || video.size > MAX_MEDIA_BYTES) {
@@ -87,7 +90,7 @@ export async function POST(request: Request) {
     }
 
     const data = Buffer.from(await video.arrayBuffer()).toString("base64");
-    return askGemini(video.type, data, "video");
+    return askGemini(normalizedVideoType, data, "video");
   }
 
   // Compatibilité avec l'ancien envoi d'image.
