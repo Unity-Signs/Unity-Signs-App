@@ -4,7 +4,7 @@ import "./globals.css";
 
 export const metadata: Metadata = {
   title: "Unity Signs — La communication sans frontières",
-  description: "Découvrez, apprenez et explorez les langues des signes avec Unity Signs.",
+  description: "Découvrez et utilisez la langue des signes française (LSF) avec Unity Signs.",
   applicationName: "Unity Signs",
   appleWebApp: {
     capable: true,
