@@ -12,7 +12,6 @@ type Sign =  {
   langs: Lang[];
   translations?: Partial<Record<Lang, string>>;
 };
-};
 const languages: { code: Lang; name: string; country: string }[] = [
   { code: "LSF", name: "Française", country: "🇫🇷" }, { code: "ASL", name: "Américaine", country: "🇺🇸" },
   { code: "BSL", name: "Britannique", country: "🇬🇧" }, { code: "LSE", name: "Espagnole", country: "🇪🇸" },
