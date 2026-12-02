@@ -39,6 +39,8 @@ export default function HomePage() {
   const [category, setCategory] = useState("Tout");
   const [selected, setSelected] = useState<Sign | null>(null);
   const [cameraOn, setCameraOn] = useState(false);
+  const [aiLoading, setAiLoading] = useState(false);
+  const [analysis, setAnalysis] = useState("");
   const [transcript, setTranscript] = useState("");
   const [typedText, setTypedText] = useState("");
   const [history, setHistory] = useState<{ text: string; from: Lang; to: Lang; time: string }[]>([]);
@@ -49,28 +51,84 @@ export default function HomePage() {
   const filtered = useMemo(() => signs.filter(s => (category === "Tout" || s.category === category) && s.word.toLowerCase().includes(query.toLowerCase())), [category, query]);
 
   useEffect(() => () => { streamRef.current?.getTracks().forEach(t => t.stop()); }, []);
+  useEffect(() => {
+    if (cameraOn && videoRef.current && streamRef.current) videoRef.current.srcObject = streamRef.current;
+  }, [cameraOn]);
+  useEffect(() => {
+    let active = true;
+    try {
+      const cached = localStorage.getItem("unity-signs-history");
+      if (cached) setHistory(JSON.parse(cached));
+    } catch { /* Ignore malformed local cache. */ }
+    fetch("/api/history").then(r => r.ok ? r.json() : null).then(data => {
+      if (!active || !data?.configured || !Array.isArray(data.history)) return;
+      setHistory(data.history.map((item: { transcript: string; source_language: Lang; target_language: Lang; created_at: string }) => ({
+        text: item.transcript, from: item.source_language, to: item.target_language,
+        time: new Date(item.created_at).toLocaleString("fr-FR", { dateStyle: "short", timeStyle: "short" })
+      })));
+    }).catch(() => undefined);
+    return () => { active = false; };
+  }, []);
+  useEffect(() => {
+    try { localStorage.setItem("unity-signs-history", JSON.stringify(history)); } catch { /* Storage may be unavailable. */ }
+  }, [history]);
+  function recordHistory(text: string) {
+    const entry = { text, from: source, to: target, time: new Date().toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" }) };
+    setHistory(h => [entry, ...h].slice(0, 20));
+    fetch("/api/history", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text, from: source, to: target }) }).catch(() => undefined);
+  }
   async function toggleCamera() {
     if (cameraOn) { streamRef.current?.getTracks().forEach(t => t.stop()); streamRef.current = null; setCameraOn(false); return; }
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "user" }, audio: false });
       streamRef.current = stream;
-      if (videoRef.current) videoRef.current.srcObject = stream;
-      setCameraOn(true); setNotice("Caméra activée. Le flux reste sur cet appareil dans cette version.");
+      setCameraOn(true);
+      setAnalysis("");
+      setNotice("Caméra activée. Rien n’est envoyé tant que vous ne lancez pas volontairement l’analyse.");
     } catch { setNotice("Caméra indisponible : autorisez l’accès dans votre navigateur ou utilisez un appareil compatible."); }
   }
-  function demoRecognize() {
-    const sample = source === "LSF" ? "Bonjour, je m’appelle Alex. Enchanté de vous rencontrer." : "Hello, my name is Alex. Nice to meet you.";
-    setTranscript(sample);
-    setHistory(h => [{ text: sample, from: source, to: target, time: new Date().toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" }) }, ...h].slice(0, 20));
-    setNotice("Résultat de démonstration : aucun modèle de reconnaissance automatique n’est encore connecté.");
+  async function analyzeFrame() {
+    const video = videoRef.current;
+    if (!video || !video.videoWidth || !video.videoHeight) {
+      setNotice("La caméra n’est pas encore prête. Patientez quelques secondes puis réessayez.");
+      return;
+    }
+    setAiLoading(true);
+    setAnalysis("");
+    try {
+      const canvas = document.createElement("canvas");
+      const scale = Math.min(1, 1280 / video.videoWidth);
+      canvas.width = Math.round(video.videoWidth * scale);
+      canvas.height = Math.round(video.videoHeight * scale);
+      const context = canvas.getContext("2d");
+      if (!context) throw new Error("Capture vidéo indisponible.");
+      context.drawImage(video, 0, 0, canvas.width, canvas.height);
+      const image = canvas.toDataURL("image/jpeg", 0.78);
+      const response = await fetch("/api/analyze", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ image, mimeType: "image/jpeg" })
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || "Analyse impossible.");
+      setAnalysis(result.analysis);
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : "L’analyse a échoué.");
+    } finally { setAiLoading(false); }
   }
   function translateTyped() {
     if (!typedText.trim()) return;
     setTranscript(typedText.trim());
-    setHistory(h => [{ text: typedText.trim(), from: source, to: target, time: new Date().toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" }) }, ...h].slice(0, 20));
+    recordHistory(typedText.trim());
     setNotice("Texte ajouté à la démonstration. La génération vidéo des signes nécessite une bibliothèque de vidéos validées ou un avatar spécialisé.");
   }
-  function changeTab(next: Tab) { setTab(next); setSelected(null); setNotice(""); }
+  function changeTab(next: Tab) {
+    if (next !== "Traduction" && cameraOn) {
+      streamRef.current?.getTracks().forEach(track => track.stop());
+      streamRef.current = null;
+      setCameraOn(false);
+    }
+    setTab(next); setSelected(null); setNotice("");
+  }
   const langName = (code: Lang) => languages.find(l => l.code === code)?.name ?? code;
 
   return <main className="min-h-screen">
@@ -118,14 +176,15 @@ export default function HomePage() {
         {filtered.length===0&&<div className="rounded-3xl bg-white p-10 text-center text-[#71847C]">Aucun mot ne correspond à votre recherche.</div>}
       </section>}
 
-      {tab === "Traduction" && <section><PageHeading eyebrow="Échange en direct" title="Traducteur" description="Configurez les langues, activez la caméra et consultez le texte de démonstration."/><div className="mt-7 grid gap-6 lg:grid-cols-[1.15fr_.85fr]">
+      {tab === "Traduction" && <section><PageHeading eyebrow="Échange en direct" title="Traducteur" description="Activez la caméra et demandez une observation visuelle expérimentale. Cette fonction ne traduit pas encore la LSF."/><div className="mt-7 grid gap-6 lg:grid-cols-[1.15fr_.85fr]">
         <div className="rounded-3xl border border-[#e4ebe5] bg-white p-4 shadow-sm sm:p-6"><div className="flex flex-wrap items-center justify-between gap-3"><h2 className="font-extrabold">Votre caméra</h2><span className="inline-flex items-center gap-2 rounded-full bg-[#eaf2ed] px-3 py-1.5 text-xs font-bold text-[#52776A]"><span className={`h-2 w-2 rounded-full ${cameraOn?"bg-green-500":"bg-[#9aa9a1]"}`}/>{cameraOn?"Caméra active":"En attente"}</span></div>
           <div className="relative mt-4 aspect-video overflow-hidden rounded-2xl bg-[#18332D]">{cameraOn?<video ref={videoRef} autoPlay muted playsInline className="h-full w-full object-cover"/>:<div className="absolute inset-0 flex flex-col items-center justify-center text-white/80"><div className="grid h-16 w-16 place-items-center rounded-2xl bg-white/10"><Video size={30}/></div><p className="mt-4 font-semibold">Votre aperçu vidéo apparaîtra ici</p><p className="mt-1 text-xs text-white/50">Autorisez l’accès à la caméra pour commencer</p></div>}<div className="absolute bottom-3 left-3 rounded-full bg-black/40 px-3 py-1 text-xs text-white">{source} · Entrée</div></div>
           <div className="mt-4 grid gap-3 sm:grid-cols-2"><label className="text-sm font-semibold text-[#587068]">Langue source<select value={source} onChange={e=>setSource(e.target.value as Lang)} className="mt-2 w-full rounded-xl border border-[#e1e9e2] bg-[#F7F8F4] p-3 text-[#18332D]"><option>LSF</option></select></label><label className="text-sm font-semibold text-[#587068]">Langue de destination<select value={target} onChange={e=>setTarget(e.target.value as Lang)} className="mt-2 w-full rounded-xl border border-[#e1e9e2] bg-[#F7F8F4] p-3 text-[#18332D]"><option>LSF</option></select></label></div>
-          <div className="mt-4 flex flex-wrap gap-2"><button onClick={toggleCamera} className={`inline-flex flex-1 items-center justify-center gap-2 rounded-xl px-4 py-3 font-bold ${cameraOn?"bg-[#fce8dc] text-[#a75c32]":"bg-[#18332D] text-white"}`}>{cameraOn?<><Square size={17}/> Arrêter la caméra</>:<><Camera size={17}/> Activer la caméra</>}</button><button onClick={demoRecognize} className="inline-flex flex-1 items-center justify-center gap-2 rounded-xl bg-[#F28B52] px-4 py-3 font-bold text-white hover:bg-[#e77c43]"><Sparkles size={17}/> Démo de traduction</button></div>
-          <p className="mt-3 text-xs leading-5 text-[#87958e]">La caméra fonctionne réellement dans le navigateur. La reconnaissance des signes est simulée dans cette version MVP : aucun modèle IA n’est connecté pour le moment.</p>
+          <div className="mt-4 flex flex-wrap gap-2"><button onClick={toggleCamera} className={`inline-flex flex-1 items-center justify-center gap-2 rounded-xl px-4 py-3 font-bold ${cameraOn?"bg-[#fce8dc] text-[#a75c32]":"bg-[#18332D] text-white"}`}>{cameraOn?<><Square size={17}/> Arrêter la caméra</>:<><Camera size={17}/> Activer la caméra</>}</button><button onClick={analyzeFrame} disabled={!cameraOn || aiLoading} className="inline-flex flex-1 items-center justify-center gap-2 rounded-xl bg-[#F28B52] px-4 py-3 font-bold text-white hover:bg-[#e77c43] disabled:cursor-not-allowed disabled:opacity-50"><Sparkles size={17}/>{aiLoading ? "Analyse en cours…" : "Analyser une image"}</button></div>
+          <p className="mt-3 text-xs leading-5 text-[#87958e]">L’analyse envoie une image fixe à Gemini uniquement lorsque vous appuyez sur le bouton. Ne partagez pas d’image sensible. Une image seule ne suffit pas à traduire une langue des signes.</p>
+          {analysis && <div className="mt-4 rounded-2xl border border-[#dce9df] bg-[#f3f8f4] p-4"><p className="mb-2 text-sm font-extrabold text-[#18332D]">Observation IA expérimentale</p><p className="whitespace-pre-line text-sm leading-6 text-[#527068]">{analysis}</p></div>}
         </div>
-        <div className="space-y-5"><div className="rounded-3xl border border-[#e4ebe5] bg-white p-5 shadow-sm"><div className="flex items-center gap-2"><MessageCircle size={18} className="text-[#F28B52]"/><h2 className="font-extrabold">Traduction écrite</h2></div><div className="mt-4 min-h-36 rounded-2xl bg-[#F7F8F4] p-4"><p className="text-xs font-bold uppercase tracking-wider text-[#87958e]">Texte reconnu · {source}</p><p className="mt-3 leading-7">{transcript||"Le texte reconnu apparaîtra ici après une traduction."}</p></div><div className="mt-3 rounded-2xl bg-[#eaf2ed] p-4"><p className="text-xs font-bold uppercase tracking-wider text-[#71847C]">Langue cible · {target}</p><p className="mt-2 font-semibold">{transcript? "Aperçu de traduction à valider par un locuteur de "+langName(target):"La traduction s’affichera ici."}</p></div></div>
+        <div className="space-y-5"><div className="rounded-3xl border border-[#e4ebe5] bg-white p-5 shadow-sm"><div className="flex items-center gap-2"><MessageCircle size={18} className="text-[#F28B52]"/><h2 className="font-extrabold">Traduction écrite</h2></div><div className="mt-4 min-h-36 rounded-2xl bg-[#F7F8F4] p-4"><p className="text-xs font-bold uppercase tracking-wider text-[#87958e]">Texte reconnu · {source}</p><p className="mt-3 leading-7">{transcript||"Le texte reconnu apparaîtra ici après une traduction."}</p></div><div className="mt-3 rounded-2xl bg-[#eaf2ed] p-4"><p className="text-xs font-bold uppercase tracking-wider text-[#71847C]">Langue cible · {target}</p><p className="mt-2 font-semibold">{transcript? "Texte saisi manuellement — aucune traduction automatique n’a été effectuée.": "La traduction s’affichera ici après intégration d’un moteur LSF validé."}</p></div></div>
           <div className="rounded-3xl border border-[#e4ebe5] bg-white p-5 shadow-sm"><div className="flex items-center gap-2"><Hand size={18} className="text-[#F28B52]"/><h2 className="font-extrabold">Réponse en langue des signes</h2></div><div className="mt-4 grid min-h-32 place-items-center rounded-2xl bg-[#18332D] p-5 text-center text-white"><span className="text-4xl">🤟</span><p className="mt-2 text-sm font-semibold">{transcript?"Aperçu visuel · "+target:"L’avatar ou la vidéo signée apparaîtra ici."}</p></div><p className="mt-3 text-xs leading-5 text-[#87958e]">La restitution vidéo réelle nécessitera des séquences validées dans la langue cible ou un avatar entraîné.</p></div>
           <div className="rounded-3xl border border-[#e4ebe5] bg-white p-5 shadow-sm"><h2 className="font-extrabold">Répondre par écrit</h2><textarea value={typedText} onChange={e=>setTypedText(e.target.value)} placeholder="Écrivez votre réponse ici..." rows={3} className="mt-3 w-full resize-none rounded-xl border border-[#e1e9e2] bg-[#F7F8F4] p-3 outline-none focus:border-[#80ad9b]"/><button onClick={translateTyped} className="mt-3 w-full rounded-xl bg-[#F28B52] px-4 py-3 font-bold text-white">Préparer la réponse</button></div>
         </div></div>
@@ -133,7 +192,7 @@ export default function HomePage() {
 
       {tab === "Historique" && <section><PageHeading eyebrow="Vos échanges" title="Historique" description="Les traductions réalisées pendant cette session apparaissent ici."/><div className="mt-7 space-y-3">{history.length?history.map((h,i)=><div key={i} className="flex items-start gap-4 rounded-2xl border border-[#e4ebe5] bg-white p-4"><span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-[#eaf2ed]"><Languages/></span><div className="min-w-0 flex-1"><p className="font-semibold">{h.text}</p><p className="mt-1 text-xs text-[#71847C]">{h.from} → {h.to} · {h.time}</p></div><Check className="text-[#78a18d]" size={18}/></div>):<div className="rounded-3xl border border-dashed border-[#cbd9cf] bg-white p-12 text-center"><Clock3 className="mx-auto text-[#8ba398]" size={32}/><h3 className="mt-4 font-bold">Aucune traduction pour le moment</h3><p className="mt-2 text-sm text-[#71847C]">Vos échanges apparaîtront ici.</p><button onClick={()=>changeTab("Traduction")} className="mt-5 rounded-full bg-[#18332D] px-5 py-3 text-sm font-bold text-white">Commencer une traduction</button></div>}</div></section>}
 
-      {tab === "Profil" && <section><PageHeading eyebrow="Préférences" title="Mon profil" description="Personnalisez votre expérience Unity Signs."/><div className="mt-7 max-w-2xl rounded-3xl border border-[#e4ebe5] bg-white p-6 shadow-sm"><div className="flex items-center gap-4"><div className="grid h-16 w-16 place-items-center rounded-2xl bg-[#eaf2ed]"><UserRound size={30}/></div><div><h2 className="text-lg font-extrabold">Bienvenue sur Unity Signs</h2><p className="text-sm text-[#71847C]">Profil de démonstration · Session locale</p></div></div><div className="my-6 h-px bg-[#edf0ec]"/><label className="block text-sm font-bold">Ma langue des signes<select value={source} onChange={e=>setSource(e.target.value as Lang)} className="mt-2 w-full rounded-xl border border-[#e1e9e2] bg-[#F7F8F4] p-3">{languages.map(l=><option key={l.code} value={l.code}>{l.country} {l.code} — {l.name}</option>)}</select></label><label className="mt-5 block text-sm font-bold">Langue de mon interlocuteur<select value={target} onChange={e=>setTarget(e.target.value as Lang)} className="mt-2 w-full rounded-xl border border-[#e1e9e2] bg-[#F7F8F4] p-3">{languages.map(l=><option key={l.code} value={l.code}>{l.country} {l.code} — {l.name}</option>)}</select></label><div className="mt-6 rounded-2xl bg-[#eaf2ed] p-4 text-sm leading-6 text-[#52776A]"><ShieldCheck className="mb-2" size={20}/> Vos préférences sont conservées dans cette session de démonstration. La création de compte et la synchronisation cloud seront ajoutées dans une prochaine étape.</div></div></section>}
+      {tab === "Profil" && <section><PageHeading eyebrow="Préférences" title="Mon profil" description="Personnalisez votre expérience Unity Signs."/><div className="mt-7 max-w-2xl rounded-3xl border border-[#e4ebe5] bg-white p-6 shadow-sm"><div className="flex items-center gap-4"><div className="grid h-16 w-16 place-items-center rounded-2xl bg-[#eaf2ed]"><UserRound size={30}/></div><div><h2 className="text-lg font-extrabold">Bienvenue sur Unity Signs</h2><p className="text-sm text-[#71847C]">Profil de démonstration · Session locale</p></div></div><div className="my-6 h-px bg-[#edf0ec]"/><label className="block text-sm font-bold">Ma langue des signes<select value={source} onChange={e=>setSource(e.target.value as Lang)} className="mt-2 w-full rounded-xl border border-[#e1e9e2] bg-[#F7F8F4] p-3">{languages.map(l=><option key={l.code} value={l.code}>{l.country} {l.code} — {l.name}</option>)}</select></label><label className="mt-5 block text-sm font-bold">Langue de mon interlocuteur<select value={target} onChange={e=>setTarget(e.target.value as Lang)} className="mt-2 w-full rounded-xl border border-[#e1e9e2] bg-[#F7F8F4] p-3">{languages.map(l=><option key={l.code} value={l.code}>{l.country} {l.code} — {l.name}</option>)}</select></label><div className="mt-6 rounded-2xl bg-[#eaf2ed] p-4 text-sm leading-6 text-[#52776A]"><ShieldCheck className="mb-2" size={20}/> L’historique est conservé sur cet appareil. La synchronisation Supabase nécessite la configuration des variables serveur décrites dans docs/SETUP.md.</div></div></section>}
     </div>
 
     <footer className="border-t border-[#e6ebe6] bg-white"><div className="mx-auto flex max-w-7xl flex-col gap-2 px-4 py-6 text-xs text-[#82938B] sm:flex-row sm:items-center sm:justify-between sm:px-6 lg:px-8"><span>© 2026 Unity Signs · La communication sans frontières</span><span>Un prototype de hackathon — conçu pour rapprocher les langues.</span></div></footer>
