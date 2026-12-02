@@ -6,6 +6,46 @@ const MAX_MEDIA_BYTES = 4 * 1024 * 1024;
 const ALLOWED_VIDEO_TYPES = new Set(["video/mp4", "video/webm", "video/quicktime", "video/mov"]);
 const GEMINI_VIDEO_MIME_TYPES = new Set(["video/mp4", "video/webm", "video/mov"]);
 const GEMINI_MODEL = "gemini-3.5-flash-lite";
+const REFERENCE_BASE_URL = "https://rifcykzgfhmqivkbahoj.supabase.co/storage/v1/object/public/VIDEO/";
+const LSF_REFERENCES = [
+  ["Bonjour", "Politesse/Bonjour.mp4"], ["Merci", "Politesse/Merci.mp4"],
+  ["Au revoir", "Politesse/Au revoir.mp4"], ["À tout à l'heure", "Politesse/a tout a l'heure.mp4"],
+  ["Bon appétit", "Politesse/bon appetit.mp4"], ["Bon week-end", "Politesse/Bon week-end.mp4"],
+  ["Bonne journée", "Politesse/Bonne journee.mp4"], ["Bonne soirée", "Politesse/Bonne soiree.mp4"],
+  ["Ça a l'air bon", "Politesse/ca a l'air bon.mp4"], ["Bébé", "Famille/bebe.mp4"],
+  ["Enfant", "Famille/enfant.mp4"], ["Frère", "Famille/frere.mp4"],
+  ["Grand-mère", "Famille/grandmere.mp4"], ["Grand-père", "Famille/granpere.mp4"],
+  ["Mère", "Famille/mere.mp4"], ["Père", "Famille/pere.mp4"], ["Sœur", "Famille/soeur.mp4"],
+  ["Avez-vous le numéro de votre médecin ?", "Aide/avez vous le numero de votre medecin.mp4"],
+  ["Numéro de téléphone de votre famille", "Aide/numero de telephone de votre famille.mp4"],
+  ["Où avez-vous mal ?", "Aide/ou avez vous mal.mp4"]
+] as const;
+
+async function loadReferenceVideos() {
+  const references: { word: string; data: string }[] = [];
+  let totalBytes = 0;
+  for (let i = 0; i < LSF_REFERENCES.length; i += 4) {
+    const batch = await Promise.all(LSF_REFERENCES.slice(i, i + 4).map(async ([word, path]) => {
+      try {
+        const url = REFERENCE_BASE_URL + path.split("/").map(encodeURIComponent).join("/");
+        const response = await fetch(url, { signal: AbortSignal.timeout(10000), cache: "force-cache" });
+        if (!response.ok) return null;
+        const size = Number(response.headers.get("content-length") || 0);
+        if (size > 2 * 1024 * 1024) return null;
+        const bytes = Buffer.from(await response.arrayBuffer());
+        if (!bytes.length || bytes.length > 2 * 1024 * 1024) return null;
+        return { word, data: bytes.toString("base64"), size: bytes.length };
+      } catch { return null; }
+    }));
+    for (const item of batch) {
+      if (!item || totalBytes + item.size > 12 * 1024 * 1024) continue;
+      totalBytes += item.size;
+      references.push({ word: item.word, data: item.data });
+    }
+  }
+  return references;
+}
+
 
 function extractText(result: any) {
   return result?.candidates?.[0]?.content?.parts
@@ -14,7 +54,7 @@ function extractText(result: any) {
     .trim();
 }
 
-async function askGemini(mimeType: string, data: string, kind: "video" | "image") {
+async function askGemini(mimeType: string, data: string, kind: "video" | "image", references: { word: string; data: string }[] = []) {
   const apiKey = process.env.Google_API_Key || process.env.GEMINI_API_KEY;
   if (!apiKey) {
     return NextResponse.json(
@@ -24,7 +64,9 @@ async function askGemini(mimeType: string, data: string, kind: "video" | "image"
   }
 
   const instruction = kind === "video"
-    ? "Tu es un assistant expérimental chargé de tenter une TRADUCTION de la langue des signes française (LSF) vers le français écrit à partir de cette vidéo. Ta tâche prioritaire est linguistique : repère les signes successifs, leur sens possible, leur ordre, les marqueurs non manuels utiles (visage, regard, mouvements du corps) et le contexte visible, puis restitue le message en français de façon fidèle, sans résumé, commentaire ni ajout. Respecte le sens et les nuances du message signé ; ne fais pas une description des mouvements, de la caméra, du cadrage ou de l'apparence de la personne. Ne transforme pas chaque geste isolé en mot français si la structure LSF ne le justifie pas. N'invente aucun signe ni contenu pour compléter une phrase. Si la séquence est trop courte, ambiguë ou si les signes ne sont pas reconnaissables, réponds exactement et sobrement : « Traduction non déterminable avec fiabilité à partir de cette vidéo. » Si seule une partie est identifiable, traduis uniquement cette partie et marque le reste « [passage non identifié] ». Format de réponse obligatoire : « Traduction française : » puis le texte traduit, ou le message d'incertitude ci-dessus. N'ajoute aucune autre rubrique. Précise brièvement, uniquement si nécessaire, que le résultat est expérimental et doit être vérifié par une personne compétente en LSF."
+    ? `Tu es un assistant expérimental de reconnaissance de LSF. La dernière vidéo fournie est la VIDÉO À IDENTIFIER. Les vidéos précédentes, chacune précédée d’une étiquette, sont des EXEMPLES DE RÉFÉRENCE du dictionnaire Unity Signs. Compare les mouvements, formes et orientations des mains, trajectoires, emplacement et éléments non manuels.
+Références disponibles : ${references.map((r) => r.word).join(", ") || "aucune"}.
+Si un exemple correspond clairement, indique le signe reconnu et son équivalent français. Si plusieurs signes successifs sont clairement visibles, ne restitue que ceux que les références permettent d’identifier. Si aucun exemple ne correspond avec une confiance suffisante, réponds exactement : « Aucun signe du dictionnaire n’a pu être reconnu avec fiabilité. » Ne confonds pas ressemblance approximative et correspondance. Ces références couvrent un vocabulaire limité, pas toutes les phrases LSF. Ne décris pas la caméra ou l’apparence de la personne. Format : « Correspondance(s) du dictionnaire : » puis les signes et leur traduction, ou le message d’incertitude. Résultat expérimental à vérifier par une personne compétente en LSF.`
     : "Tu dois tenter d'identifier le message en LSF représenté sur cette image et le traduire en français uniquement si le signe est identifiable sans spéculation. Une image fixe ne montre pas le mouvement et ne suffit souvent pas à reconnaître un signe : dans ce cas, réponds exactement « Traduction non déterminable à partir de cette image seule. » Ne décris pas le cadrage ni la position des mains. N'invente jamais de traduction. Format : « Traduction française : » suivi du texte, ou du message d'incertitude.";
 
   try {
@@ -40,6 +82,8 @@ async function askGemini(mimeType: string, data: string, kind: "video" | "image"
           contents: [{
             parts: [
               { text: instruction },
+              ...references.flatMap((reference) => [{ text: "EXEMPLE DE RÉFÉRENCE — " + reference.word }, { inline_data: { mime_type: "video/mp4", data: reference.data } }]),
+              { text: "VIDÉO À IDENTIFIER — compare cette séquence aux exemples précédents." },
               { inline_data: { mime_type: mimeType, data } }
             ]
           }],
@@ -100,7 +144,14 @@ export async function POST(request: Request) {
     }
 
     const data = Buffer.from(await video.arrayBuffer()).toString("base64");
-    return askGemini(normalizedVideoType, data, "video");
+    const references = await loadReferenceVideos();
+    if (references.length === 0) return NextResponse.json({ error: "Le dictionnaire vidéo Supabase est momentanément inaccessible. Réessayez." }, { status: 503 });
+    const result = await askGemini(normalizedVideoType, data, "video", references);
+    if (result.ok) {
+      const payload = await result.json();
+      return NextResponse.json({ ...payload, referenceCount: references.length });
+    }
+    return result;
   }
 
   // Compatibilité avec l'ancien envoi d'image.
