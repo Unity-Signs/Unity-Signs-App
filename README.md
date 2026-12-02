@@ -6,6 +6,7 @@ Application web mobile-first pour découvrir la langue des signes française (LS
 - Next.js 15 / React 19 / TypeScript
 - Tailwind CSS
 - PWA : manifeste Next.js et service worker
+- Application mobile Android/iOS : Capacitor (voir [docs/MOBILE.md](docs/MOBILE.md))
 - Services optionnels : Google Gemini API et Supabase
 
 ## Démarrer en local
@@ -32,6 +33,10 @@ Ouvrir http://localhost:3000. Les fonctionnalités serveur sont activées après
 La reconnaissance LSF réelle nécessitera un jeu de données vidéo annoté et consenti, une évaluation par des personnes sourdes et des locuteurs LSF, puis un modèle temporel spécialisé. La restitution en signes nécessitera également une bibliothèque de vidéos validées ou un avatar adapté.
 
 Le niveau gratuit Gemini est soumis à des quotas et à des conditions de confidentialité spécifiques : les données soumises sur le niveau gratuit peuvent être utilisées pour améliorer les produits Google. Ne pas envoyer de données personnelles ou d'images sensibles sans consentement et analyse juridique adaptés.
+
+## Application mobile Android et iOS
+
+La base Capacitor est configurée. Voir [docs/MOBILE.md](docs/MOBILE.md) pour définir l'URL de production, générer les projets natifs Android/iOS et préparer les publications Google Play et App Store. Les projets natifs doivent être générés avec Android Studio et Xcode ; ils ne sont pas encore compilés ni publiés.
 
 ## Configuration et déploiement
 
