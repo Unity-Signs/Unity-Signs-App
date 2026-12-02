@@ -6,7 +6,7 @@ const MAX_IMAGE_BYTES = 4 * 1024 * 1024;
 const ALLOWED_MIME_TYPES = new Set(["image/jpeg", "image/png", "image/webp"]);
 
 export async function POST(request: Request) {
-  const apiKey = process.env.GEMINI_API_KEY;
+  const apiKey = process.env.Google_API_Key || process.env.GEMINI_API_KEY;
   if (!apiKey) {
     return NextResponse.json(
       { error: "L’analyse IA n’est pas configurée. Ajoutez GEMINI_API_KEY dans les variables d’environnement." },
