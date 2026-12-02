@@ -58,6 +58,9 @@ export default function HomePage() {
   const [selected, setSelected] = useState<Sign | null>(null);
   const [cameraOn, setCameraOn] = useState(false);
   const [aiLoading, setAiLoading] = useState(false);
+  const [recording, setRecording] = useState(false);
+  const [recordedClip, setRecordedClip] = useState<File | null>(null);
+  const [recordedUrl, setRecordedUrl] = useState("");
   const [analysis, setAnalysis] = useState("");
   const [transcript, setTranscript] = useState("");
   const [typedText, setTypedText] = useState("");
@@ -65,10 +68,18 @@ export default function HomePage() {
   const [notice, setNotice] = useState("");
   const videoRef = useRef<HTMLVideoElement>(null);
   const streamRef = useRef<MediaStream | null>(null);
+  const recorderRef = useRef<MediaRecorder | null>(null);
+  const recordingTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const recordedUrlRef = useRef<string | null>(null);
   const categories = ["Tout", "Politesse", "Famille", "Aide", "Salutations", "Émotions", "Alimentation", "Vie quotidienne"];
   const filtered = useMemo(() => signs.filter(s => (category === "Tout" || s.category === category) && s.word.toLowerCase().includes(query.toLowerCase())), [category, query]);
 
-  useEffect(() => () => { streamRef.current?.getTracks().forEach(t => t.stop()); }, []);
+  useEffect(() => () => {
+    if (recordingTimerRef.current) clearTimeout(recordingTimerRef.current);
+    if (recorderRef.current?.state === "recording") recorderRef.current.stop();
+    streamRef.current?.getTracks().forEach(t => t.stop());
+    if (recordedUrlRef.current) URL.revokeObjectURL(recordedUrlRef.current);
+  }, []);
   useEffect(() => {
     if (cameraOn && videoRef.current && streamRef.current) videoRef.current.srcObject = streamRef.current;
   }, [cameraOn]);
@@ -105,33 +116,95 @@ export default function HomePage() {
       setNotice("Caméra activée. Rien n’est envoyé tant que vous ne lancez pas volontairement l’analyse.");
     } catch { setNotice("Caméra indisponible : autorisez l’accès dans votre navigateur ou utilisez un appareil compatible."); }
   }
-  async function analyzeFrame() {
-    const video = videoRef.current;
-    if (!video || !video.videoWidth || !video.videoHeight) {
-      setNotice("La caméra n’est pas encore prête. Patientez quelques secondes puis réessayez.");
+  function setClip(file: File | null) {
+    if (recordedUrlRef.current) URL.revokeObjectURL(recordedUrlRef.current);
+    recordedUrlRef.current = file ? URL.createObjectURL(file) : null;
+    setRecordedClip(file);
+    setRecordedUrl(recordedUrlRef.current || "");
+    setAnalysis("");
+  }
+  function startRecording() {
+    const stream = streamRef.current;
+    if (!stream || !cameraOn) {
+      setNotice("Activez d’abord la caméra.");
+      return;
+    }
+    if (!("MediaRecorder" in window)) {
+      setNotice("L’enregistrement vidéo n’est pas pris en charge par ce navigateur. Vous pouvez importer un clip MP4 ou WebM.");
+      return;
+    }
+    try {
+      const mimeType = ["video/webm;codecs=vp9", "video/webm;codecs=vp8", "video/webm"].find(type => MediaRecorder.isTypeSupported(type));
+      const recorder = new MediaRecorder(stream, mimeType ? { mimeType } : undefined);
+      const chunks: BlobPart[] = [];
+      recorder.ondataavailable = event => { if (event.data.size) chunks.push(event.data); };
+      recorder.onstop = () => {
+        const blob = new Blob(chunks, { type: recorder.mimeType || "video/webm" });
+        const extension = blob.type.includes("mp4") ? "mp4" : "webm";
+        const file = new File([blob], `signe-enregistre.${extension}`, { type: blob.type });
+        if (file.size > 4 * 1024 * 1024) {
+          setClip(null);
+          setNotice("La vidéo dépasse 4 Mo. Réessayez avec un geste plus court.");
+        } else if (file.size === 0) {
+          setNotice("Aucune vidéo n’a été enregistrée. Réessayez.");
+        } else {
+          setClip(file);
+          setNotice("Vidéo prête. Vous pouvez l’analyser ou recommencer l’enregistrement.");
+        }
+        setRecording(false);
+      };
+      recorder.onerror = () => {
+        setRecording(false);
+        setNotice("L’enregistrement a échoué. Réessayez ou importez une vidéo.");
+      };
+      recorderRef.current = recorder;
+      recorder.start(250);
+      setRecording(true);
+      setNotice("Enregistrement en cours : réalisez un signe pendant 5 à 8 secondes.");
+      recordingTimerRef.current = setTimeout(() => {
+        if (recorder.state === "recording") recorder.stop();
+      }, 8000);
+    } catch {
+      setNotice("Impossible de démarrer l’enregistrement sur cet appareil.");
+    }
+  }
+  function stopRecording() {
+    if (recordingTimerRef.current) clearTimeout(recordingTimerRef.current);
+    if (recorderRef.current?.state === "recording") recorderRef.current.stop();
+  }
+  async function analyzeVideo() {
+    if (!recordedClip) {
+      setNotice("Enregistrez ou importez d’abord une courte vidéo.");
       return;
     }
     setAiLoading(true);
     setAnalysis("");
     try {
-      const canvas = document.createElement("canvas");
-      const scale = Math.min(1, 1280 / video.videoWidth);
-      canvas.width = Math.round(video.videoWidth * scale);
-      canvas.height = Math.round(video.videoHeight * scale);
-      const context = canvas.getContext("2d");
-      if (!context) throw new Error("Capture vidéo indisponible.");
-      context.drawImage(video, 0, 0, canvas.width, canvas.height);
-      const image = canvas.toDataURL("image/jpeg", 0.78);
-      const response = await fetch("/api/analyze", {
-        method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ image, mimeType: "image/jpeg" })
-      });
+      const form = new FormData();
+      form.append("video", recordedClip);
+      const response = await fetch("/api/analyze", { method: "POST", body: form });
       const result = await response.json();
-      if (!response.ok) throw new Error(result.error || "Analyse impossible.");
+      if (!response.ok) throw new Error(result.error || "Analyse vidéo impossible.");
       setAnalysis(result.analysis);
     } catch (error) {
-      setNotice(error instanceof Error ? error.message : "L’analyse a échoué.");
+      setNotice(error instanceof Error ? error.message : "L’analyse vidéo a échoué.");
     } finally { setAiLoading(false); }
+  }
+  function handleVideoUpload(event: React.ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0];
+    if (!file) return;
+    if (!["video/mp4", "video/webm", "video/quicktime"].includes(file.type)) {
+      setNotice("Choisissez une vidéo MP4, WebM ou MOV.");
+      event.target.value = "";
+      return;
+    }
+    if (file.size > 4 * 1024 * 1024) {
+      setNotice("La vidéo doit peser 4 Mo maximum. Choisissez un clip plus court.");
+      event.target.value = "";
+      return;
+    }
+    setClip(file);
+    setNotice("Vidéo importée et prête à être analysée.");
   }
   function translateTyped() {
     if (!typedText.trim()) return;
@@ -195,12 +268,13 @@ export default function HomePage() {
         {filtered.length===0&&<div className="rounded-3xl bg-white p-10 text-center text-[#71847C]">Aucun mot ne correspond à votre recherche.</div>}
       </section>}
 
-      {tab === "Traduction" && <section><PageHeading eyebrow="Échange en direct" title="Traducteur" description="Activez la caméra et demandez une observation visuelle expérimentale. Cette fonction ne traduit pas encore la LSF."/><div className="mt-7 grid gap-6 lg:grid-cols-[1.15fr_.85fr]">
+      {tab === "Traduction" && <section><PageHeading eyebrow="Échange en direct" title="Traducteur" description="Enregistrez ou importez une courte vidéo d’un signe pour obtenir une observation expérimentale de ses mouvements."/><div className="mt-7 grid gap-6 lg:grid-cols-[1.15fr_.85fr]">
         <div className="rounded-3xl border border-[#e4ebe5] bg-white p-4 shadow-sm sm:p-6"><div className="flex flex-wrap items-center justify-between gap-3"><h2 className="font-extrabold">Votre caméra</h2><span className="inline-flex items-center gap-2 rounded-full bg-[#eaf2ed] px-3 py-1.5 text-xs font-bold text-[#52776A]"><span className={`h-2 w-2 rounded-full ${cameraOn?"bg-green-500":"bg-[#9aa9a1]"}`}/>{cameraOn?"Caméra active":"En attente"}</span></div>
           <div className="relative mt-4 aspect-video overflow-hidden rounded-2xl bg-[#18332D]">{cameraOn?<video ref={videoRef} autoPlay muted playsInline className="h-full w-full object-cover"/>:<div className="absolute inset-0 flex flex-col items-center justify-center text-white/80"><div className="grid h-16 w-16 place-items-center rounded-2xl bg-white/10"><Video size={30}/></div><p className="mt-4 font-semibold">Votre aperçu vidéo apparaîtra ici</p><p className="mt-1 text-xs text-white/50">Autorisez l’accès à la caméra pour commencer</p></div>}<div className="absolute bottom-3 left-3 rounded-full bg-black/40 px-3 py-1 text-xs text-white">{source} · Entrée</div></div>
           <div className="mt-4 grid gap-3 sm:grid-cols-2"><label className="text-sm font-semibold text-[#587068]">Langue source<select value={source} onChange={e=>setSource(e.target.value as Lang)} className="mt-2 w-full rounded-xl border border-[#e1e9e2] bg-[#F7F8F4] p-3 text-[#18332D]"><option>LSF</option></select></label><label className="text-sm font-semibold text-[#587068]">Langue de destination<select value={target} onChange={e=>setTarget(e.target.value as Lang)} className="mt-2 w-full rounded-xl border border-[#e1e9e2] bg-[#F7F8F4] p-3 text-[#18332D]"><option>LSF</option></select></label></div>
-          <div className="mt-4 flex flex-wrap gap-2"><button onClick={toggleCamera} className={`inline-flex flex-1 items-center justify-center gap-2 rounded-xl px-4 py-3 font-bold ${cameraOn?"bg-[#fce8dc] text-[#a75c32]":"bg-[#18332D] text-white"}`}>{cameraOn?<><Square size={17}/> Arrêter la caméra</>:<><Camera size={17}/> Activer la caméra</>}</button><button onClick={analyzeFrame} disabled={!cameraOn || aiLoading} className="inline-flex flex-1 items-center justify-center gap-2 rounded-xl bg-[#F28B52] px-4 py-3 font-bold text-white hover:bg-[#e77c43] disabled:cursor-not-allowed disabled:opacity-50"><Sparkles size={17}/>{aiLoading ? "Analyse en cours…" : "Analyser une image"}</button></div>
-          <p className="mt-3 text-xs leading-5 text-[#87958e]">L’analyse envoie une image fixe à Gemini uniquement lorsque vous appuyez sur le bouton. Ne partagez pas d’image sensible. Une image seule ne suffit pas à traduire une langue des signes.</p>
+          {recordedUrl && <div className="mt-4 rounded-2xl border border-[#e1e9e2] bg-[#F7F8F4] p-3"><p className="mb-2 text-sm font-bold text-[#18332D]">Vidéo à analyser</p><video src={recordedUrl} controls playsInline className="aspect-video w-full rounded-xl bg-[#18332D]" /><p className="mt-2 text-xs text-[#71847C]">{recordedClip ? (recordedClip.size / 1024 / 1024).toFixed(2) + " Mo" : ""}</p><button onClick={() => setClip(null)} className="mt-2 text-xs font-bold text-[#a75c32]">Retirer cette vidéo</button></div>}
+          <div className="mt-4 grid gap-2 sm:grid-cols-2"><button onClick={toggleCamera} disabled={recording} className={`inline-flex items-center justify-center gap-2 rounded-xl px-4 py-3 font-bold disabled:opacity-50 ${cameraOn?"bg-[#fce8dc] text-[#a75c32]":"bg-[#18332D] text-white"}`}>{cameraOn?<><Square size={17}/> Arrêter la caméra</>:<><Camera size={17}/> Activer la caméra</>}</button><button onClick={recording?stopRecording:startRecording} disabled={!cameraOn || aiLoading} className={`inline-flex items-center justify-center gap-2 rounded-xl px-4 py-3 font-bold text-white disabled:cursor-not-allowed disabled:opacity-50 ${recording?"bg-red-600":"bg-[#52776A]"}`}>{recording?<><Square size={17}/> Arrêter l’enregistrement</>:<><Video size={17}/> Enregistrer un signe</>}</button><label className="inline-flex cursor-pointer items-center justify-center gap-2 rounded-xl border border-[#dce7df] bg-white px-4 py-3 text-sm font-bold text-[#52776A]"><Upload size={17}/> Importer une vidéo<input type="file" accept="video/mp4,video/webm,video/quicktime" onChange={handleVideoUpload} className="sr-only"/></label><button onClick={analyzeVideo} disabled={!recordedClip || aiLoading || recording} className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#F28B52] px-4 py-3 font-bold text-white hover:bg-[#e77c43] disabled:cursor-not-allowed disabled:opacity-50"><Sparkles size={17}/>{aiLoading ? "Analyse en cours…" : "Analyser la vidéo"}</button></div>
+          <p className="mt-3 text-xs leading-5 text-[#87958e]">Enregistrez un clip de 8 secondes maximum ou importez une vidéo MP4, WebM ou MOV de 4 Mo maximum. La vidéo est envoyée à Gemini uniquement lorsque vous lancez l’analyse. L’IA décrit les mouvements observés : ce prototype ne réalise pas encore une traduction fiable de la LSF.</p>
           {analysis && <div className="mt-4 rounded-2xl border border-[#dce9df] bg-[#f3f8f4] p-4"><p className="mb-2 text-sm font-extrabold text-[#18332D]">Observation IA expérimentale</p><p className="whitespace-pre-line text-sm leading-6 text-[#527068]">{analysis}</p></div>}
         </div>
         <div className="space-y-5"><div className="rounded-3xl border border-[#e4ebe5] bg-white p-5 shadow-sm"><div className="flex items-center gap-2"><MessageCircle size={18} className="text-[#F28B52]"/><h2 className="font-extrabold">Traduction écrite</h2></div><div className="mt-4 min-h-36 rounded-2xl bg-[#F7F8F4] p-4"><p className="text-xs font-bold uppercase tracking-wider text-[#87958e]">Texte reconnu · {source}</p><p className="mt-3 leading-7">{transcript||"Le texte reconnu apparaîtra ici après une traduction."}</p></div><div className="mt-3 rounded-2xl bg-[#eaf2ed] p-4"><p className="text-xs font-bold uppercase tracking-wider text-[#71847C]">Langue cible · {target}</p><p className="mt-2 font-semibold">{transcript? "Texte saisi manuellement — aucune traduction automatique n’a été effectuée.": "La traduction s’affichera ici après intégration d’un moteur LSF validé."}</p></div></div>
