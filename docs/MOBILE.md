@@ -10,7 +10,7 @@ Unity Signs utilise Capacitor 8 pour disposer d'une application native Android e
 - Authentification et données : Supabase.
 - Identifiant Android/iOS : `com.unitysigns.app`.
 
-**Important :** le projet Next.js utilise des routes serveur (dont `/api/analyze`). Il ne peut donc pas être exporté tel quel en site statique pour être embarqué dans Capacitor. Cette première intégration mobile charge l'URL HTTPS de production. Les fonctions Gemini et Supabase nécessitent une connexion Internet. La page locale de secours ne remplace pas l'application et ne rend pas les analyses disponibles hors ligne.
+**Important — étape de préparation, pas encore une version publiable :** le projet Next.js utilise des routes serveur (dont `/api/analyze`). Il ne peut donc pas être exporté tel quel en site statique pour être embarqué dans Capacitor. La configuration actuelle charge l'URL HTTPS de production dans la WebView pour permettre les premiers essais sur appareils. Les fonctions Gemini et Supabase nécessitent une connexion Internet. La page locale de secours ne remplace pas l'application et ne rend pas les analyses disponibles hors ligne. Avant une soumission aux stores, il faudra fournir une véritable interface mobile embarquée dans le binaire et utiliser Vercel comme backend. Une simple WebView distante risque de ne pas satisfaire les critères de fonctionnalité minimale d'Apple ; cette configuration ne doit donc pas être considérée comme prête pour l'App Store.
 
 ## Prérequis
 
