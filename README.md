@@ -1,41 +1,47 @@
 # Unity Signs
 
-Application web mobile-first pour découvrir les langues des signes et expérimenter un parcours de traduction.
+Application web mobile-first pour découvrir la langue des signes française (LSF) et expérimenter des outils d'accessibilité.
 
 ## Stack
 - Next.js 15 / React 19 / TypeScript
 - Tailwind CSS
-- Déploiement cible : Vercel
+- PWA : manifeste Next.js et service worker
+- Services optionnels : Google Gemini API et Supabase
 
 ## Démarrer en local
+
 ```bash
 npm install
+cp .env.example .env.local
 npm run dev
 ```
-Ouvrir http://localhost:3000.
 
-## Déploiement Vercel
-1. Importer le dépôt GitHub `preciliacoquelin-netizen/Unity-Signs` dans Vercel.
-2. Framework Preset : Next.js (détection automatique).
-3. Build Command : `npm run build`.
-4. Déployer. Aucun secret ou variable d'environnement n'est requis pour ce prototype.
+Ouvrir http://localhost:3000. Les fonctionnalités serveur sont activées après configuration des variables décrites dans [docs/SETUP.md](docs/SETUP.md).
 
-## État fonctionnel et limites honnêtes du MVP
-- Navigation responsive et identité graphique celadon / orange.
-- Dictionnaire de démonstration, filtres et sélection de langue.
-- Accès caméra navigateur via `getUserMedia` (HTTPS ou localhost requis).
-- Historique temporaire en mémoire de session.
-- Parcours de traduction simulé explicitement comme démonstration.
+## Fonctionnalités présentes
+- Navigation responsive et dictionnaire de démonstration LSF.
+- Accès caméra via `getUserMedia` (HTTPS ou localhost requis).
+- Analyse visuelle expérimentale d'une image fixe par Gemini (activation par clic explicite et clé API côté serveur).
+- Historique conservé localement, avec synchronisation Supabase facultative par session anonyme signée.
+- Manifeste PWA et service worker avec cache de l'application et page hors connexion.
 
-**La reconnaissance automatique de la langue des signes et la génération de vidéos signées ne sont pas encore implémentées.** Les entrées du dictionnaire sont des contenus éditoriaux provisoires, pas des vidéos de signes validées. Il faudra intégrer un corpus de vidéos validées par des locuteurs sourds/natifs et entraîner ou connecter un modèle distinct pour chaque langue avant de présenter la traduction comme fiable.
+## Limites importantes
 
-## Prochaines étapes techniques
-1. Construire un corpus consentant, équilibré et annoté par langue.
-2. Ajouter un service de reconnaissance vidéo (pose des mains, visage, corps et séquences temporelles).
-3. Retourner une transcription avec score de confiance et possibilité de correction.
-4. Traduire entre langues via une représentation intermédiaire validée, puis produire la restitution signée à partir de vidéos ou d'un avatar adapté.
-5. Ajouter Supabase pour comptes, favoris, historique et stockage des médias.
-6. Ajouter tests automatisés, politique de confidentialité et consentement caméra.
+**L'application ne traduit pas automatiquement la LSF.** Le modèle Gemini branché ici fournit uniquement une observation visuelle expérimentale d'une image fixe. Il ne peut pas déduire de manière fiable une phrase signée : les mouvements, les transitions, les expressions du visage, le corps et la grammaire sont indispensables.
+
+La reconnaissance LSF réelle nécessitera un jeu de données vidéo annoté et consenti, une évaluation par des personnes sourdes et des locuteurs LSF, puis un modèle temporel spécialisé. La restitution en signes nécessitera également une bibliothèque de vidéos validées ou un avatar adapté.
+
+Le niveau gratuit Gemini est soumis à des quotas et à des conditions de confidentialité spécifiques : les données soumises sur le niveau gratuit peuvent être utilisées pour améliorer les produits Google. Ne pas envoyer de données personnelles ou d'images sensibles sans consentement et analyse juridique adaptés.
+
+## Configuration et déploiement
+
+Voir [docs/SETUP.md](docs/SETUP.md) pour :
+1. Configurer la clé Gemini.
+2. Créer le projet Supabase et exécuter la migration SQL.
+3. Définir les secrets serveur sur Vercel.
+
+Déployer sur Vercel avec le preset Next.js. Les variables serveur ne doivent jamais être préfixées par `NEXT_PUBLIC_`. Utiliser HTTPS en production pour la caméra et l'installation PWA.
 
 ## Accessibilité et éthique
-La traduction doit être testée avec des personnes sourdes et des locuteurs de chaque langue concernée. Ne pas utiliser ce prototype pour des décisions médicales, juridiques ou d'urgence. La vidéo caméra est traitée localement par le navigateur dans cette version et n'est pas envoyée à un serveur.
+
+La traduction doit être testée avec des personnes sourdes et des locuteurs de la LSF. Ne pas utiliser ce prototype pour des décisions médicales, juridiques ou d'urgence. La caméra reste locale tant que l'utilisateur ne déclenche pas l'analyse ; une image fixe est alors envoyée au fournisseur IA configuré.
