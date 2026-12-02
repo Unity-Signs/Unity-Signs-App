@@ -19,21 +19,29 @@ Unity Signs utilise Capacitor 8 pour disposer d'une application native Android e
 - iOS : macOS, Xcode et CocoaPods.
 - Une URL HTTPS stable pour le site Unity Signs déployé sur Vercel.
 
-## Configuration de l'URL de production
+## Adresse du site et prévisualisation mobile
 
-Définir la variable d'environnement `CAPACITOR_SERVER_URL` avec l'URL réelle du site Unity Signs (par exemple dans le terminal, sans utiliser une URL fictive) :
+L'adresse de production connue est :
+
+`https://unity-signs-app.vercel.app`
+
+Elle est enregistrée comme valeur par défaut de prévisualisation. Pour afficher temporairement le site dans le conteneur Capacitor pendant les essais, activer explicitement le mode distant :
 
 ```bash
-export CAPACITOR_SERVER_URL="https://VOTRE-DOMAINE-UNITY-SIGNS"
+export CAPACITOR_REMOTE_PREVIEW=true
+export CAPACITOR_SERVER_URL="https://unity-signs-app.vercel.app"
 ```
 
 Sous PowerShell :
 
 ```powershell
-$env:CAPACITOR_SERVER_URL = "https://VOTRE-DOMAINE-UNITY-SIGNS"
+$env:CAPACITOR_REMOTE_PREVIEW = "true"
+$env:CAPACITOR_SERVER_URL = "https://unity-signs-app.vercel.app"
 ```
 
-L'URL doit être en HTTPS. Ne mettez aucune clé Gemini, clé service_role Supabase ou autre secret dans cette variable.
+**Ne pas activer ce mode pour une version envoyée aux stores.** La documentation Capacitor précise que `server.url` sert au live reload et n'est pas destiné à la production. En mode normal, Capacitor charge les fichiers locaux de `mobile-web/`. Cette page est actuellement un écran de secours, pas encore l'interface complète Unity Signs.
+
+Pour une version réellement publiable, il faut porter l'interface dans un bundle mobile local (ou une app frontend dédiée), tout en gardant les API Next.js/Gemini et Supabase hébergées en ligne. L'architecture Next.js actuelle contient des routes serveur et ne peut pas être simplement exportée comme un site statique complet.
 
 ## Installer et générer les projets natifs
 
