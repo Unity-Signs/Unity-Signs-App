@@ -5,6 +5,7 @@ export const runtime = "nodejs";
 const MAX_MEDIA_BYTES = 4 * 1024 * 1024;
 const ALLOWED_VIDEO_TYPES = new Set(["video/mp4", "video/webm", "video/quicktime", "video/mov"]);
 const GEMINI_VIDEO_MIME_TYPES = new Set(["video/mp4", "video/webm", "video/mov"]);
+const GEMINI_MODEL = "gemini-3.5-flash-lite";
 
 function extractText(result: any) {
   return result?.candidates?.[0]?.content?.parts
@@ -28,7 +29,7 @@ async function askGemini(mimeType: string, data: string, kind: "video" | "image"
 
   try {
     const response = await fetch(
-      "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent",
+      "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent",
       {
         method: "POST",
         headers: {
@@ -60,7 +61,7 @@ async function askGemini(mimeType: string, data: string, kind: "video" | "image"
       return NextResponse.json({ error: "Gemini n’a pas retourné d’observation exploitable." }, { status: 502 });
     }
 
-    return NextResponse.json({ analysis, model: "gemini-2.5-flash", mediaType: kind });
+    return NextResponse.json({ analysis, model: GEMINI_MODEL, mediaType: kind });
   } catch (error) {
     console.error("Analysis request failed:", error);
     return NextResponse.json({ error: "Impossible de contacter le service IA." }, { status: 502 });
