@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { BookOpen, Camera, Check, ChevronDown, CircleHelp, Clock3, Globe2, Hand, History, Home, Languages, Menu, MessageCircle, Mic, Play, Search, Settings, ShieldCheck, Sparkles, Square, Upload, UserRound, Video, X } from "lucide-react";
 
@@ -264,7 +265,7 @@ export default function HomePage() {
         <nav className="hidden items-center gap-1 md:flex">
           {(["Accueil","Dictionnaire","Traduction","Historique","Profil"] as Tab[]).map(t => <button key={t} onClick={() => changeTab(t)} className={`rounded-full px-4 py-2 text-sm font-semibold transition ${tab===t ? "bg-[#18332D] text-white" : "text-[#587068] hover:bg-[#eaf0eb]"}`}>{t}</button>)}
         </nav>
-        <button onClick={() => changeTab("Traduction")} className="rounded-full bg-[#F28B52] px-4 py-2.5 text-sm font-bold text-white shadow-sm hover:bg-[#e77c43]">Essayer <span className="hidden sm:inline">la traduction</span></button>
+        <div className="flex items-center gap-2"><Link href="/connexion" className="rounded-full border border-[#dce7df] bg-white px-3 py-2.5 text-sm font-bold text-[#52776A] hover:bg-[#eaf0eb]">Mon compte</Link><button onClick={() => changeTab("Traduction")} className="rounded-full bg-[#F28B52] px-4 py-2.5 text-sm font-bold text-white shadow-sm hover:bg-[#e77c43]">Essayer <span className="hidden sm:inline">la traduction</span></button></div>
       </div>
     </header>
 
