@@ -10,7 +10,8 @@ type Sign =  {
   emoji: string;
   description: string;
   langs: Lang[];
-  translations: Record<Lang, string>;
+  translations?: Partial<Record<Lang, string>>;
+};
 };
 const languages: { code: Lang; name: string; country: string }[] = [
   { code: "LSF", name: "Française", country: "🇫🇷" }, { code: "ASL", name: "Américaine", country: "🇺🇸" },
