@@ -1,13 +1,28 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
-<rect width="512" height="512" rx="112" fill="#18332D"/>
-<g transform="translate(38,-24) scale(.85)">
-  <g fill="none" stroke="#A8CFC0" stroke-width="38" stroke-linecap="round" stroke-linejoin="round">
-    <path d="M112 278c-22-17-25-47-8-69l77-101c13-17 39-21 56-8 17 13 20 37 8 55l-31 45 83-95c15-17 41-18 57-3 15 15 16 39 2 55l-63 73 38-25c19-13 44-7 55 12 10 18 5 41-12 53l-83 60c-28 20-59 31-93 31h-36c-20 0-37-8-50-23z"/>
-    <path d="M400 350c22 17 25 47 8 69l-31 41c-14 18-40 21-57 8l-75-57c-17-13-20-37-8-55 13-17 37-20 55-8l-32-24"/>
-  </g>
-  <g fill="#F28B52"><path d="M352 92l54 13-32 44z"/><path d="M99 396l-17-51 49 17z"/></g>
-</g>
-<text x="256" y="472" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="48" font-weight="800" letter-spacing="-2">
-  <tspan fill="#A8CFC0">Unity</tspan><tspan fill="#F28B52"> Signs</tspan>
-</text>
+  <defs>
+    <radialGradient id="bg" cx="52%" cy="42%" r="75%">
+      <stop offset="0" stop-color="#003d2b"/>
+      <stop offset="1" stop-color="#00613f"/>
+    </radialGradient>
+    <linearGradient id="hand" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#e4fff0"/>
+      <stop offset="1" stop-color="#a8e8c9"/>
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="112" fill="url(#bg)"/>
+  <circle cx="256" cy="228" r="205" fill="#003b2b" opacity=".34"/>
+  <!-- Orange communication arcs -->
+  <path d="M288 48 C405 37 459 116 440 213" fill="none" stroke="#ff8b38" stroke-width="12" stroke-linecap="round"/>
+  <path d="M72 250 C78 329 171 370 277 335" fill="none" stroke="#ff8b38" stroke-width="12" stroke-linecap="round"/>
+  <!-- Upper signing hand -->
+  <path d="M82 220 C96 210 111 192 121 170 L157 89 C163 75 179 69 190 77 C202 85 202 99 196 113 L175 158 L222 91 C230 78 246 75 257 83 C269 92 267 107 258 120 L218 172 L268 128 C280 117 296 120 303 131 C311 143 305 156 293 166 L252 201 L282 193 C298 189 311 199 310 213 C309 226 296 233 281 239 L226 261 C202 271 179 271 156 263 L112 281 C99 286 87 279 81 266 C74 251 72 231 82 220Z" fill="url(#hand)"/>
+  <!-- Lower signing hand -->
+  <path d="M432 274 C420 282 405 300 396 320 L370 378 C364 392 349 397 338 389 C327 381 328 367 335 354 L350 326 L309 369 C298 381 282 381 272 372 C262 362 266 347 277 336 L310 302 L266 332 C253 341 238 336 232 325 C225 313 233 300 245 292 L280 269 L254 273 C239 276 227 266 229 252 C231 239 244 233 260 229 L313 216 C336 210 358 214 379 225 L416 210 C430 204 442 212 447 226 C452 243 446 265 432 274Z" fill="url(#hand)"/>
+  <!-- Motion marks -->
+  <path d="M343 103l-19 42M385 132l-35 33" stroke="#ff8b38" stroke-width="13" stroke-linecap="round"/>
+  <!-- Wordmark -->
+  <text x="256" y="431" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="68" font-weight="800" letter-spacing="-4">
+    <tspan fill="#e4fff0">Unity</tspan><tspan fill="#ff8b38"> Signs</tspan>
+  </text>
+  <path d="M116 453 Q256 494 396 453" fill="none" stroke="#ff8b38" stroke-width="9" stroke-linecap="round"/>
 </svg>
