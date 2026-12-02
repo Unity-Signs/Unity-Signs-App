@@ -4,7 +4,14 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { BookOpen, Camera, Check, ChevronDown, CircleHelp, Clock3, Globe2, Hand, History, Home, Languages, Menu, MessageCircle, Mic, Play, Search, Settings, ShieldCheck, Sparkles, Square, Upload, UserRound, Video, X } from "lucide-react";
 
 type Lang = "LSF" | "ASL" | "BSL" | "LSE" | "LSI" | "LSC";
-type Sign = { word: string; category: string; emoji: string; description: string; langs: Lang[] };
+type Sign =  {
+  word: string;
+  category: string;
+  emoji: string;
+  description: string;
+  langs: Lang[];
+  translations: Record<Lang, string>;
+};
 const languages: { code: Lang; name: string; country: string }[] = [
   { code: "LSF", name: "Française", country: "🇫🇷" }, { code: "ASL", name: "Américaine", country: "🇺🇸" },
   { code: "BSL", name: "Britannique", country: "🇬🇧" }, { code: "LSE", name: "Espagnole", country: "🇪🇸" },
