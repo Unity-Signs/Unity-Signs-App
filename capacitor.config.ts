@@ -1,9 +1,11 @@
 import type { CapacitorConfig } from "@capacitor/cli";
 
-const serverUrl = process.env.CAPACITOR_SERVER_URL?.trim();
+const productionSiteUrl = "https://unity-signs-app.vercel.app";
+const remotePreviewEnabled = process.env.CAPACITOR_REMOTE_PREVIEW === "true";
+const configuredUrl = process.env.CAPACITOR_SERVER_URL?.trim() || productionSiteUrl;
 
-if (serverUrl) {
-  const parsedUrl = new URL(serverUrl);
+if (remotePreviewEnabled) {
+  const parsedUrl = new URL(configuredUrl);
   if (parsedUrl.protocol !== "https:") {
     throw new Error("CAPACITOR_SERVER_URL doit utiliser HTTPS.");
   }
@@ -13,9 +15,11 @@ const config: CapacitorConfig = {
   appId: "com.unitysigns.app",
   appName: "Unity Signs",
   webDir: "mobile-web",
-  server: serverUrl
+  // Remote loading is intentionally opt-in for previews only.
+  // Store releases must package the app UI locally in the native binary.
+  server: remotePreviewEnabled
     ? {
-        url: serverUrl,
+        url: configuredUrl,
         cleartext: false
       }
     : undefined,
