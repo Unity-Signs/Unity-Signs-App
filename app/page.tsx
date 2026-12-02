@@ -185,7 +185,7 @@ export default function HomePage() {
       const response = await fetch("/api/analyze", { method: "POST", body: form });
       const result = await response.json();
       if (!response.ok) throw new Error(result.error || "Analyse vidéo impossible.");
-      setAnalysis(result.analysis);
+      setAnalysis(result.analysis + (result.referenceCount ? `\n\nComparaison effectuée avec ${result.referenceCount} vidéo(s) du dictionnaire.` : ""));
     } catch (error) {
       setNotice(error instanceof Error ? error.message : "L’analyse vidéo a échoué.");
     } finally { setAiLoading(false); }
