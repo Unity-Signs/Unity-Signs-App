@@ -213,6 +213,7 @@ export default function HomePage() {
     setNotice("Texte ajouté à la démonstration. La génération vidéo des signes nécessite une bibliothèque de vidéos validées ou un avatar spécialisé.");
   }
   function changeTab(next: Tab) {
+    if (next !== "Traduction" && recording) stopRecording();
     if (next !== "Traduction" && cameraOn) {
       streamRef.current?.getTracks().forEach(track => track.stop());
       streamRef.current = null;
