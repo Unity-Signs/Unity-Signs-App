@@ -254,7 +254,7 @@ export default function HomePage() {
   function translateTyped() {
     const value = typedText.trim();
     if (!value) return;
-    const normalize = (text: string) => text.normalize("NFD").replace(/[\\u0300-\\u036f]/g, "").toLowerCase().replace(/[’']/g, " ").replace(/[^a-z0-9]+/g, " ").trim();
+    const normalize = (text: string) => text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().replace(/[’']/g, " ").replace(/[^a-z0-9]+/g, " ").trim();
     const normalized = normalize(value);
     const exactMatch = signs.find(sign => sign.videoPath && normalize(sign.word) === normalized);
     const words = normalized.split(/\\s+/);
