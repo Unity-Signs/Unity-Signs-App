@@ -121,7 +121,14 @@ export default function HomePage() {
     recordHistory(typedText.trim());
     setNotice("Texte ajouté à la démonstration. La génération vidéo des signes nécessite une bibliothèque de vidéos validées ou un avatar spécialisé.");
   }
-  function changeTab(next: Tab) { setTab(next); setSelected(null); setNotice(""); }
+  function changeTab(next: Tab) {
+    if (next !== "Traduction" && cameraOn) {
+      streamRef.current?.getTracks().forEach(track => track.stop());
+      streamRef.current = null;
+      setCameraOn(false);
+    }
+    setTab(next); setSelected(null); setNotice("");
+  }
   const langName = (code: Lang) => languages.find(l => l.code === code)?.name ?? code;
 
   return <main className="min-h-screen">
